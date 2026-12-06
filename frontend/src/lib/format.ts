@@ -1,10 +1,11 @@
 const ET_TIMEZONE = "America/New_York";
 
-export function formatEtMonthDayTime(isoUtc: string): string {
+export function formatEtMonthDayTime(isoUtc: string, includeWeekday = false): string {
   const date = new Date(isoUtc);
   if (Number.isNaN(date.getTime())) return isoUtc;
   const datePart = new Intl.DateTimeFormat("en-US", {
     timeZone: ET_TIMEZONE,
+    weekday: includeWeekday ? "short" : undefined,
     month: "short",
     day: "numeric",
   }).format(date);

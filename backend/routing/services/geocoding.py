@@ -8,33 +8,33 @@ from django.conf import settings
 from django.core.cache import cache
 
 US_CITY_FALLBACKS: list[dict[str, Any]] = [
-    {"name": "Trenton, NJ", "label": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
-    {"name": "Buffalo, NY", "label": "Buffalo, NY", "lng": -78.8784, "lat": 42.8864},
-    {"name": "Newark, NJ", "label": "Newark, NJ", "lng": -74.1724, "lat": 40.7357},
-    {"name": "Philadelphia, PA", "label": "Philadelphia, PA", "lng": -75.1652, "lat": 39.9526},
-    {"name": "Scranton, PA", "label": "Scranton, PA", "lng": -75.6624, "lat": 41.4090},
-    {"name": "Binghamton, NY", "label": "Binghamton, NY", "lng": -75.9180, "lat": 42.0987},
-    {"name": "Syracuse, NY", "label": "Syracuse, NY", "lng": -76.1474, "lat": 43.0481},
-    {"name": "Rochester, NY", "label": "Rochester, NY", "lng": -77.6109, "lat": 43.1566},
-    {"name": "Pittsburgh, PA", "label": "Pittsburgh, PA", "lng": -79.9959, "lat": 40.4406},
-    {"name": "Cleveland, OH", "label": "Cleveland, OH", "lng": -81.6944, "lat": 41.4993},
-    {"name": "Chicago, IL", "label": "Chicago, IL", "lng": -87.6298, "lat": 41.8781},
-    {"name": "Detroit, MI", "label": "Detroit, MI", "lng": -83.0458, "lat": 42.3314},
-    {"name": "Minneapolis, MN", "label": "Minneapolis, MN", "lng": -93.2650, "lat": 44.9778},
-    {"name": "Denver, CO", "label": "Denver, CO", "lng": -104.9903, "lat": 39.7392},
-    {"name": "Salt Lake City, UT", "label": "Salt Lake City, UT", "lng": -111.8910, "lat": 40.7608},
-    {"name": "Seattle, WA", "label": "Seattle, WA", "lng": -122.3321, "lat": 47.6062},
-    {"name": "Dallas, TX", "label": "Dallas, TX", "lng": -96.7970, "lat": 32.7767},
-    {"name": "Atlanta, GA", "label": "Atlanta, GA", "lng": -84.3880, "lat": 33.7490},
-    {"name": "Boston, MA", "label": "Boston, MA", "lng": -71.0589, "lat": 42.3601},
-    {"name": "Albany, NY", "label": "Albany, NY", "lng": -73.7562, "lat": 42.6526},
-    {"name": "New York, NY", "label": "New York, NY", "lng": -74.0060, "lat": 40.7128},
-    {"name": "Joliet, IL", "label": "Joliet, IL", "lng": -88.0817, "lat": 41.5250},
-    {"name": "Champaign, IL", "label": "Champaign, IL", "lng": -88.2434, "lat": 40.1164},
-    {"name": "Woodruff, SC", "label": "Woodruff, SC", "lng": -82.0373, "lat": 34.7393},
-    {"name": "Athens, TN", "label": "Athens, TN", "lng": -84.5930, "lat": 35.4429},
-    {"name": "Aberdeen, WA", "label": "Aberdeen, WA", "lng": -123.8157, "lat": 46.9754},
-    {"name": "Athol, ID", "label": "Athol, ID", "lng": -116.7074, "lat": 47.9463},
+    {"name": "Trenton, NJ", "label": "Trenton, NJ", "subtitle": "Mercer County, New Jersey, US", "place_type": "City", "lng": -74.7429, "lat": 40.2171},
+    {"name": "Buffalo, NY", "label": "Buffalo, NY", "subtitle": "Erie County, New York, US", "place_type": "City", "lng": -78.8784, "lat": 42.8864},
+    {"name": "Newark, NJ", "label": "Newark, NJ", "subtitle": "Essex County, New Jersey, US", "place_type": "City", "lng": -74.1724, "lat": 40.7357},
+    {"name": "Philadelphia, PA", "label": "Philadelphia, PA", "subtitle": "Philadelphia County, Pennsylvania, US", "place_type": "City", "lng": -75.1652, "lat": 39.9526},
+    {"name": "Scranton, PA", "label": "Scranton, PA", "subtitle": "Lackawanna County, Pennsylvania, US", "place_type": "City", "lng": -75.6624, "lat": 41.4090},
+    {"name": "Binghamton, NY", "label": "Binghamton, NY", "subtitle": "Broome County, New York, US", "place_type": "City", "lng": -75.9180, "lat": 42.0987},
+    {"name": "Syracuse, NY", "label": "Syracuse, NY", "subtitle": "Onondaga County, New York, US", "place_type": "City", "lng": -76.1474, "lat": 43.0481},
+    {"name": "Rochester, NY", "label": "Rochester, NY", "subtitle": "Monroe County, New York, US", "place_type": "City", "lng": -77.6109, "lat": 43.1566},
+    {"name": "Pittsburgh, PA", "label": "Pittsburgh, PA", "subtitle": "Allegheny County, Pennsylvania, US", "place_type": "City", "lng": -79.9959, "lat": 40.4406},
+    {"name": "Cleveland, OH", "label": "Cleveland, OH", "subtitle": "Cuyahoga County, Ohio, US", "place_type": "City", "lng": -81.6944, "lat": 41.4993},
+    {"name": "Chicago, IL", "label": "Chicago, IL", "subtitle": "Cook County, Illinois, US", "place_type": "City", "lng": -87.6298, "lat": 41.8781},
+    {"name": "Detroit, MI", "label": "Detroit, MI", "subtitle": "Wayne County, Michigan, US", "place_type": "City", "lng": -83.0458, "lat": 42.3314},
+    {"name": "Minneapolis, MN", "label": "Minneapolis, MN", "subtitle": "Hennepin County, Minnesota, US", "place_type": "City", "lng": -93.2650, "lat": 44.9778},
+    {"name": "Denver, CO", "label": "Denver, CO", "subtitle": "Denver County, Colorado, US", "place_type": "City", "lng": -104.9903, "lat": 39.7392},
+    {"name": "Salt Lake City, UT", "label": "Salt Lake City, UT", "subtitle": "Salt Lake County, Utah, US", "place_type": "City", "lng": -111.8910, "lat": 40.7608},
+    {"name": "Seattle, WA", "label": "Seattle, WA", "subtitle": "King County, Washington, US", "place_type": "City", "lng": -122.3321, "lat": 47.6062},
+    {"name": "Dallas, TX", "label": "Dallas, TX", "subtitle": "Dallas County, Texas, US", "place_type": "City", "lng": -96.7970, "lat": 32.7767},
+    {"name": "Atlanta, GA", "label": "Atlanta, GA", "subtitle": "Fulton County, Georgia, US", "place_type": "City", "lng": -84.3880, "lat": 33.7490},
+    {"name": "Boston, MA", "label": "Boston, MA", "subtitle": "Suffolk County, Massachusetts, US", "place_type": "City", "lng": -71.0589, "lat": 42.3601},
+    {"name": "Albany, NY", "label": "Albany, NY", "subtitle": "Albany County, New York, US", "place_type": "City", "lng": -73.7562, "lat": 42.6526},
+    {"name": "New York, NY", "label": "New York, NY", "subtitle": "New York County, New York, US", "place_type": "City", "lng": -74.0060, "lat": 40.7128},
+    {"name": "Joliet, IL", "label": "Joliet, IL", "subtitle": "Will County, Illinois, US", "place_type": "City", "lng": -88.0817, "lat": 41.5250},
+    {"name": "Champaign, IL", "label": "Champaign, IL", "subtitle": "Champaign County, Illinois, US", "place_type": "City", "lng": -88.2434, "lat": 40.1164},
+    {"name": "Woodruff, SC", "label": "Woodruff, SC", "subtitle": "Spartanburg County, South Carolina, US", "place_type": "City", "lng": -82.0373, "lat": 34.7393},
+    {"name": "Athens, TN", "label": "Athens, TN", "subtitle": "McMinn County, Tennessee, US", "place_type": "City", "lng": -84.5930, "lat": 35.4429},
+    {"name": "Aberdeen, WA", "label": "Aberdeen, WA", "subtitle": "Grays Harbor County, Washington, US", "place_type": "City", "lng": -123.8157, "lat": 46.9754},
+    {"name": "Athol, ID", "label": "Athol, ID", "subtitle": "Kootenai County, Idaho, US", "place_type": "City", "lng": -116.7074, "lat": 47.9463},
 ]
 
 US_STATE_ABBR = {
@@ -54,32 +54,148 @@ US_STATE_ABBR = {
 }
 
 
+NORTH_AMERICA_BBOX = "-168.0,18.0,-52.0,72.0"
+
+_SETTLEMENT_PLACE_TYPES = {
+    "city",
+    "town",
+    "village",
+    "hamlet",
+    "locality",
+    "district",
+    "borough",
+    "suburb",
+    "county",
+    "state",
+    "administrative",
+}
+
+
 class GeocodingError(Exception):
     pass
 
 
-def _format_photon_feature(feature: dict[str, Any]) -> dict[str, Any] | None:
+def _normalize_place_type(raw: str | None) -> str:
+    val = (raw or "").strip().lower()
+    mapping = {
+        "city": "City",
+        "town": "Town",
+        "village": "Town",
+        "hamlet": "Town",
+        "county": "County",
+        "state": "State",
+        "region": "State",
+        "district": "Area",
+        "locality": "Area",
+        "borough": "Area",
+        "suburb": "Area",
+        "neighbourhood": "Area",
+        "neighborhood": "Area",
+        "aerodrome": "Airport",
+        "airport": "Airport",
+        "postcode": "Postal",
+        "street": "Address",
+        "house": "Address",
+        "address": "Address",
+    }
+    return mapping.get(val, "Place")
+
+
+def _build_subtitle(name: str, parts: list[str | None]) -> str:
+    name_cmp = name.strip().lower()
+    seen: set[str] = {name_cmp}
+    cleaned_parts: list[str] = []
+    for raw in parts:
+        part = (raw or "").strip()
+        if not part:
+            continue
+        key = part.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned_parts.append(part)
+    return ", ".join(cleaned_parts)
+
+
+def _format_photon_feature(feature: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
     props = feature.get("properties") or {}
     coords = (feature.get("geometry") or {}).get("coordinates") or []
     if len(coords) < 2:
         return None
     name = props.get("name") or props.get("city") or props.get("county")
     state = props.get("state")
-    country = props.get("countrycode") or props.get("country")
+    county = props.get("county")
+    country_code = props.get("countrycode")
+    country = country_code or props.get("country")
     if not name:
         return None
+
     state_short = US_STATE_ABBR.get(state, state) if state else None
-    if state_short:
+    if state_short and name.strip().lower() != state_short.strip().lower() and name.strip().lower() != str(state).strip().lower():
         label = f"{name}, {state_short}"
-    elif country:
+    elif country and name.strip().lower() != str(country).strip().lower():
         label = f"{name}, {country}"
     else:
-        label = name
+        label = str(name)
+
+    subtitle = _build_subtitle(str(name), [county, state, str(country_code).upper() if country_code else props.get("country")])
+    raw_type = props.get("type") or props.get("osm_value")
+    place_type = _normalize_place_type(raw_type)
+    tier = 0 if str(raw_type or "").strip().lower() in _SETTLEMENT_PLACE_TYPES else 1
+
+    return tier, {
+        "name": label,
+        "label": label,
+        "subtitle": subtitle,
+        "place_type": place_type,
+        "lng": round(float(coords[0]), 5),
+        "lat": round(float(coords[1]), 5),
+    }
+
+
+def _format_nominatim_item(item: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        lng = round(float(item["lon"]), 5)
+        lat = round(float(item["lat"]), 5)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    addr = item.get("address") or {}
+    display = str(item.get("display_name") or "").strip()
+    primary = (
+        addr.get("city")
+        or addr.get("town")
+        or addr.get("village")
+        or addr.get("hamlet")
+        or item.get("name")
+        or (display.split(",")[0].strip() if display else "")
+    )
+    if not primary:
+        return None
+
+    state = addr.get("state")
+    county = addr.get("county")
+    country_code = addr.get("country_code")
+    country_upper = str(country_code).upper() if country_code else addr.get("country")
+    state_short = US_STATE_ABBR.get(state, state) if state else None
+
+    if state_short and primary.strip().lower() != state_short.strip().lower():
+        label = f"{primary}, {state_short}"
+    elif country_upper and primary.strip().lower() != str(country_upper).strip().lower():
+        label = f"{primary}, {country_upper}"
+    else:
+        parts = [p.strip() for p in display.split(",") if p.strip()]
+        label = ", ".join(parts[:2]) if len(parts) >= 2 else primary
+
+    subtitle = _build_subtitle(primary, [county, state, country_upper])
+    place_type = _normalize_place_type(item.get("addresstype") or item.get("type"))
     return {
         "name": label,
         "label": label,
-        "lng": round(float(coords[0]), 5),
-        "lat": round(float(coords[1]), 5),
+        "subtitle": subtitle,
+        "place_type": place_type,
+        "lng": lng,
+        "lat": lat,
     }
 
 
@@ -87,8 +203,77 @@ def _match_fallback_cities(query: str, limit: int) -> list[dict[str, Any]]:
     q = query.strip().lower()
     if not q:
         return []
-    matches = [c for c in US_CITY_FALLBACKS if q in c["label"].lower()]
-    return matches[:limit]
+    prefix_matches = [c for c in US_CITY_FALLBACKS if c["label"].lower().startswith(q)]
+    substring_matches = [
+        c
+        for c in US_CITY_FALLBACKS
+        if not c["label"].lower().startswith(q)
+        and (q in c["label"].lower() or q in str(c.get("subtitle", "")).lower())
+    ]
+    return (prefix_matches + substring_matches)[:limit]
+
+
+def _append_unique(
+    results: list[dict[str, Any]],
+    seen: set[str],
+    item: dict[str, Any],
+) -> None:
+    key = item["label"].strip().lower()
+    if key and key not in seen:
+        seen.add(key)
+        results.append(item)
+
+
+def _fetch_photon_features(
+    client: httpx.Client,
+    cleaned: str,
+    limit: int,
+    headers: dict[str, str],
+    bbox: str | None,
+) -> list[dict[str, Any]]:
+    params: dict[str, Any] = {"q": cleaned, "limit": max(limit * 2, 10), "lang": "en"}
+    if bbox:
+        params["bbox"] = bbox
+    resp = client.get(f"{settings.PHOTON_BASE_URL}/api/", params=params, headers=headers)
+    resp.raise_for_status()
+    parsed: list[tuple[int, int, dict[str, Any]]] = []
+    for idx, feat in enumerate(resp.json().get("features", [])):
+        res = _format_photon_feature(feat)
+        if res:
+            tier, item = res
+            parsed.append((tier, idx, item))
+    parsed.sort(key=lambda entry: (entry[0], entry[1]))
+    deduped: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for _, _, item in parsed:
+        _append_unique(deduped, seen, item)
+    return deduped
+
+
+def _fetch_nominatim_items(
+    client: httpx.Client,
+    cleaned: str,
+    limit: int,
+    headers: dict[str, str],
+    countrycodes: str | None,
+) -> list[dict[str, Any]]:
+    params: dict[str, Any] = {
+        "q": cleaned,
+        "format": "jsonv2",
+        "addressdetails": 1,
+        "limit": max(limit * 2, 8),
+    }
+    if countrycodes:
+        params["countrycodes"] = countrycodes
+    resp = client.get(f"{settings.NOMINATIM_BASE_URL}/search", params=params, headers=headers)
+    resp.raise_for_status()
+    deduped: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw in resp.json():
+        formatted = _format_nominatim_item(raw)
+        if formatted:
+            _append_unique(deduped, seen, formatted)
+    return deduped
 
 
 def geocode_query(query: str, limit: int = 5) -> list[dict[str, Any]]:
@@ -96,12 +281,13 @@ def geocode_query(query: str, limit: int = 5) -> list[dict[str, Any]]:
     if len(cleaned) < 2:
         return []
 
-    cache_key = "geocode:" + hashlib.sha256(f"{cleaned.lower()}:{limit}".encode()).hexdigest()[:24]
+    cache_key = "geocode:v2:" + hashlib.sha256(f"{cleaned.lower()}:{limit}".encode()).hexdigest()[:24]
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
 
     results: list[dict[str, Any]] = []
+    seen: set[str] = set()
     headers = {"User-Agent": "RouteWeatherTruckApp/1.0"}
 
     # 1. OpenRouteService Geocode if configured
@@ -124,68 +310,66 @@ def geocode_query(query: str, limit: int = 5) -> list[dict[str, Any]]:
                     props = feat.get("properties") or {}
                     label = props.get("label") or props.get("name")
                     if label and len(coords) >= 2:
-                        results.append(
+                        name = str(props.get("name") or label)
+                        subtitle = _build_subtitle(
+                            name,
+                            [props.get("county"), props.get("region"), props.get("country_a")],
+                        )
+                        _append_unique(
+                            results,
+                            seen,
                             {
-                                "name": label,
-                                "label": label,
+                                "name": str(label),
+                                "label": str(label),
+                                "subtitle": subtitle,
+                                "place_type": _normalize_place_type(props.get("layer")),
                                 "lng": round(float(coords[0]), 5),
                                 "lat": round(float(coords[1]), 5),
-                            }
+                            },
                         )
         except Exception:
             results = []
+            seen = set()
 
     # 2. Photon (Komoot OpenStreetMap) primary zero-key geocoder
     if not results:
         try:
             with httpx.Client(timeout=8.0) as client:
-                resp = client.get(
-                    f"{settings.PHOTON_BASE_URL}/api/",
-                    params={"q": cleaned, "limit": limit, "lang": "en"},
-                    headers=headers,
+                photon_items = _fetch_photon_features(
+                    client, cleaned, limit, headers, NORTH_AMERICA_BBOX
                 )
-                resp.raise_for_status()
-                seen: set[str] = set()
-                for feat in resp.json().get("features", []):
-                    formatted = _format_photon_feature(feat)
-                    if formatted and formatted["label"] not in seen:
-                        seen.add(formatted["label"])
-                        results.append(formatted)
+                if not photon_items:
+                    photon_items = _fetch_photon_features(client, cleaned, limit, headers, None)
+                for item in photon_items:
+                    _append_unique(results, seen, item)
         except Exception:
             results = []
+            seen = set()
 
     # 3. Nominatim fallback
     if not results:
         try:
             with httpx.Client(timeout=8.0) as client:
-                resp = client.get(
-                    f"{settings.NOMINATIM_BASE_URL}/search",
-                    params={"q": cleaned, "format": "jsonv2", "limit": limit},
-                    headers=headers,
-                )
-                resp.raise_for_status()
-                for item in resp.json():
-                    display = item.get("display_name", "")
-                    parts = [p.strip() for p in display.split(",")]
-                    short_label = ", ".join(parts[:2]) if len(parts) >= 2 else display
-                    results.append(
-                        {
-                            "name": short_label,
-                            "label": short_label,
-                            "lng": round(float(item["lon"]), 5),
-                            "lat": round(float(item["lat"]), 5),
-                        }
-                    )
+                nom_items = _fetch_nominatim_items(client, cleaned, limit, headers, "us,ca")
+                if not nom_items:
+                    nom_items = _fetch_nominatim_items(client, cleaned, limit, headers, None)
+                for item in nom_items:
+                    _append_unique(results, seen, item)
         except Exception:
             results = []
+            seen = set()
 
-    # 4. Built-in freight city fallback if upstream geocoders unreachable
-    if not results:
-        results = _match_fallback_cities(cleaned, limit)
+    # 4. Merge built-in freight city matches if upstream failed or returned fewer than limit
+    if len(results) < limit:
+        for fallback_item in _match_fallback_cities(cleaned, limit):
+            _append_unique(results, seen, fallback_item)
+            if len(results) >= limit:
+                break
 
-    if results:
-        cache.set(cache_key, results, timeout=3600)
-    return results[:limit]
+    final_results = results[:limit]
+    if final_results:
+        cache.set(cache_key, final_results, timeout=3600)
+    return final_results
 
 
 def resolve_location(value: str | dict[str, Any]) -> dict[str, Any]:

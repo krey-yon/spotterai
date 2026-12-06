@@ -21,7 +21,7 @@ def test_health_endpoint(client: APIClient) -> None:
     assert resp.json()["status"] == "ok"
 
 
-def test_geocode_fallback_without_network(client: APIClient) -> None:
+def test_geocode_fallback_returns_subtitle_and_place_type(client: APIClient) -> None:
     with respx.mock:
         respx.get("https://photon.komoot.io/api/").mock(side_effect=httpx.ConnectError("offline"))
         respx.get("https://nominatim.openstreetmap.org/search").mock(
@@ -32,6 +32,61 @@ def test_geocode_fallback_without_network(client: APIClient) -> None:
         results = resp.json()["results"]
         assert len(results) >= 1
         assert "Buffalo" in results[0]["label"]
+        assert results[0]["subtitle"] == "Erie County, New York, US"
+        assert results[0]["place_type"] == "City"
+
+
+@respx.mock
+def test_geocode_photon_returns_rich_subtitle_and_deduplicates(client: APIClient) -> None:
+    photon_payload = {
+        "features": [
+            {
+                "geometry": {"coordinates": [-104.991, 39.740]},
+                "properties": {
+                    "name": "Denver St",
+                    "type": "street",
+                    "state": "Colorado",
+                    "countrycode": "US",
+                },
+            },
+            {
+                "geometry": {"coordinates": [-104.9903, 39.7392]},
+                "properties": {
+                    "name": "Denver",
+                    "type": "city",
+                    "county": "Denver County",
+                    "state": "Colorado",
+                    "countrycode": "US",
+                },
+            },
+            {
+                "geometry": {"coordinates": [-104.9903, 39.7392]},
+                "properties": {
+                    "name": "Denver",
+                    "type": "city",
+                    "county": "Denver County",
+                    "state": "Colorado",
+                    "countrycode": "US",
+                },
+            },
+        ]
+    }
+    route = respx.get("https://photon.komoot.io/api/").mock(
+        return_value=httpx.Response(200, json=photon_payload)
+    )
+    resp = client.get("/api/geocode/?q=Denver&limit=5")
+    assert resp.status_code == 200
+    assert route.called
+    assert "bbox" in route.calls.last.request.url.params
+
+    results = resp.json()["results"]
+    labels = [item["label"] for item in results]
+    # Settlement ("City") is prioritized above "street" and duplicates are collapsed
+    assert labels[0] == "Denver, CO"
+    assert results[0]["subtitle"] == "Denver County, Colorado, US"
+    assert results[0]["place_type"] == "City"
+    assert labels.count("Denver, CO") == 1
+    assert any(item["label"] == "Denver St, CO" and item["place_type"] == "Address" for item in results)
 
 
 def test_demo_analyze_returns_3_routes_and_49_frames(client: APIClient) -> None:

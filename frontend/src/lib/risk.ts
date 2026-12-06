@@ -15,25 +15,25 @@ export const RISK_LEGEND_ITEMS: Array<{
   {
     slug: "moderate",
     label: "Moderate",
-    description: "light rain/snow or 25–34 mph wind",
+    description: "light rain/snow or 25–34 mph winds",
     color: "#3B6EF6",
   },
   {
     slug: "high",
     label: "High",
-    description: "heavy rain/snow or 35–44 mph wind",
+    description: "heavy rain/snow or 35–44 mph winds",
     color: "#9333EA",
   },
   {
     slug: "severe",
     label: "Severe",
-    description: "storm hazard or >40k lb wind rule",
+    description: "storm hazard or load rule",
     color: "#C93B3B",
   },
   {
     slug: "no_travel",
     label: "No travel",
-    description: "extreme weather or load rule limit",
+    description: "extreme weather or load limit",
     color: "#475569",
   },
 ];

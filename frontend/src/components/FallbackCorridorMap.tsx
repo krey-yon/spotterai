@@ -126,12 +126,14 @@ export function FallbackCorridorMap({
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-gradient-to-br from-[#E6F0FA] via-[#EEF4FA] to-[#DCE8F5]">
-      {/* Subtle 2D fallback notice below the Forecast bar */}
-      <div className="pointer-events-none absolute top-[62px] left-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-blue-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-slate-700 shadow-xs">
-        <Info className="h-3.5 w-3.5 shrink-0 text-[#1D5FD1]" />
-        <span>
-          2D corridor view{reasonMessage ? ` · ${reasonMessage}` : " · WebGL unavailable"}
-        </span>
+      <div
+        role="note"
+        aria-label={`2D corridor view · ${reasonMessage ?? "WebGL unavailable"}`}
+        className="fallback-note absolute z-10 inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white/95 px-1.5 py-1 font-medium text-slate-600"
+        title={reasonMessage ?? "WebGL unavailable"}
+      >
+        <Info size={12} className="shrink-0 text-[#1D5FD1]" aria-hidden="true" />
+        <span>2D corridor view</span>
       </div>
 
       <svg

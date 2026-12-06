@@ -30,10 +30,12 @@ export async function searchLocations(
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
   const resp = await fetch(
-    apiUrl(`/api/geocode/?q=${encodeURIComponent(trimmed)}&limit=5`),
+    apiUrl(`/api/geocode/?q=${encodeURIComponent(trimmed)}&limit=6`),
     { signal },
   );
-  if (!resp.ok) return [];
+  if (!resp.ok) {
+    throw new ApiError("Location search unavailable.", resp.status);
+  }
   const data = (await resp.json()) as { results?: GeocodeResult[] };
   return data.results ?? [];
 }

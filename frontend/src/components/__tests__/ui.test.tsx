@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CheckpointDetailPanel } from "../CheckpointDetailPanel";
 import { ControlBar } from "../ControlBar";
 import { MapErrorBoundary } from "../MapErrorBoundary";
@@ -151,15 +151,12 @@ const MOCK_ROUTES: RouteOption[] = [
 ];
 
 describe("Route Weather UI components", () => {
-  it("renders recommendation banner headline, provenance, and Inspect worst stretch action", () => {
-    const onInspectWorst = vi.fn();
+  it("renders the recommendation headline and live data provenance", () => {
     render(
       <RecommendationBanner
         loading={false}
         mode="live"
         fetchedAtUtc="2026-12-08T11:05:00Z"
-        inspectTarget={{ routeCode: "R3", label: "I-90 / Syracuse" }}
-        onInspectWorst={onInspectWorst}
         recommendation={{
           recommended_code: "R1",
           severity_status: "recommended",
@@ -171,8 +168,6 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/20 min longer/i)).toBeInTheDocument();
     expect(screen.getByText(/6h 52m vs\. 6h 32m/i)).toBeInTheDocument();
     expect(screen.getByText(/Live · OSRM \+ Open-Meteo · Fetched/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Inspect R3 worst stretch/i }));
-    expect(onInspectWorst).toHaveBeenCalledTimes(1);
   });
 
   it("allows selecting and sorting routes in RouteComparisonTable", () => {
@@ -196,7 +191,10 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/Provider returned 2 of 3 requested/i)).toBeInTheDocument();
     expect(screen.getByText(/Est\. from 25-mi samples/i)).toBeInTheDocument();
     expect(screen.getByText(/Refreshing routes & forecasts/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Distance" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Route ranking and sort options/i }));
     expect(screen.getByRole("button", { name: /Avg risk/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Route ranking and sort options/i }));
 
     fireEvent.click(screen.getByText("Fastest"));
     expect(onSelectRoute).toHaveBeenCalledWith("r3");
@@ -246,8 +244,9 @@ describe("Route Weather UI components", () => {
     );
 
     expect(screen.getByText(/2 checkpoints/i)).toBeInTheDocument();
-    expect(screen.getByText(/Rain \(in\/hr\)/i)).toBeInTheDocument();
-    const rowText = screen.getAllByText(/I-81 \/ MP 194/i)[1];
+    expect(screen.getByRole("columnheader", { name: "Weather at truck ETA" })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Checkpoint options"));
+    const rowText = screen.getAllByText(/I-81 \/ MP 194/i).find((text) => text.closest("tr"))!;
     fireEvent.click(rowText);
     expect(onSelectCheckpoint).toHaveBeenCalledWith(MOCK_ROUTES[0].checkpoints[1]);
 
@@ -258,6 +257,8 @@ describe("Route Weather UI components", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Jump to worst stretch/i }));
     expect(onSelectCheckpoint).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(screen.getByLabelText("Checkpoint options"));
 
     // Filter to Hazards only -> Trenton (Start) is hidden while I-81 / MP 194 remains
     fireEvent.click(screen.getByRole("button", { name: /Hazards \(1\)/i }));
@@ -291,7 +292,7 @@ describe("Route Weather UI components", () => {
     );
 
     expect(screen.getByText(/2D corridor view/i)).toBeInTheDocument();
-    expect(screen.getByText(/Route Weather \(Next 48h\)/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Route Weather \(Next 48h\)/i })).toBeInTheDocument();
     expect(screen.getByText(/Scores @ truck ETA/i)).toBeInTheDocument();
     // Clicking R3 route pill inside SVG selects R3
     fireEvent.click(screen.getByText("R3"));
@@ -323,7 +324,7 @@ describe("Route Weather UI components", () => {
     render(
       <ControlBar
         origin={{ name: "" }}
-        destination={{ name: "Buffalo, NY" }}
+        destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
         departureUtc="2026-12-08T11:00:00Z"
         loadWeightLbs={42000}
         intervalMiles={25}
@@ -384,7 +385,6 @@ describe("Route Weather UI components", () => {
     );
 
     expect(screen.getByText(/Outdated — inputs changed/i)).toBeInTheDocument();
-    expect(screen.getByText("Viewing")).toBeInTheDocument();
     expect(screen.getByText(/Route lines · risk at truck ETA/i)).toBeInTheDocument();
     expect(screen.getByText(/Map overlay · forecast/i)).toBeInTheDocument();
 
@@ -397,5 +397,128 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/minimal weather impact/i)).toBeInTheDocument();
     fireEvent.click(legendBtn);
     expect(screen.queryByText(/minimal weather impact/i)).not.toBeInTheDocument();
+  });
+
+  describe("LocationCombobox strict verified selection", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("rejects unverified free-text location on submit", () => {
+      const onSubmit = vi.fn();
+      render(
+        <ControlBar
+          origin={{ name: "xyznotaplace" }}
+          destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+          departureUtc="2026-12-08T11:00:00Z"
+          loadWeightLbs={42000}
+          intervalMiles={25}
+          loading={false}
+          onOriginChange={vi.fn()}
+          onDestinationChange={vi.fn()}
+          onSwapLocations={vi.fn()}
+          onDepartureChange={vi.fn()}
+          onLoadWeightChange={vi.fn()}
+          onIntervalChange={vi.fn()}
+          onSubmit={onSubmit}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Calculate Routes/i }));
+      expect(
+        screen.getByText(/Select an origin from the dropdown suggestions/i),
+      ).toBeInTheDocument();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("shows Popular Freight Hubs on empty focus and selects verified coordinates on click", () => {
+      const onOriginChange = vi.fn();
+      render(
+        <ControlBar
+          origin={{ name: "" }}
+          destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+          departureUtc="2026-12-08T11:00:00Z"
+          loadWeightLbs={42000}
+          intervalMiles={25}
+          loading={false}
+          onOriginChange={onOriginChange}
+          onDestinationChange={vi.fn()}
+          onSwapLocations={vi.fn()}
+          onDepartureChange={vi.fn()}
+          onLoadWeightChange={vi.fn()}
+          onIntervalChange={vi.fn()}
+          onSubmit={vi.fn()}
+        />,
+      );
+
+      const originInput = screen.getByRole("combobox", { name: /Origin/i });
+      fireEvent.focus(originInput);
+
+      expect(screen.getByText(/Popular freight hubs/i)).toBeInTheDocument();
+      const chicagoOption = screen.getByRole("option", { name: /Chicago, IL/i });
+      fireEvent.click(chicagoOption);
+
+      expect(onOriginChange).toHaveBeenCalledWith({
+        name: "Chicago, IL",
+        label: "Chicago, IL",
+        lng: -87.6298,
+        lat: 41.8781,
+      });
+    });
+
+    it("fetches suggestions and supports keyboard ArrowDown + Enter selection", async () => {
+      const onOriginChange = vi.fn();
+      vi.spyOn(globalThis, "fetch").mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              name: "Denver, CO",
+              label: "Denver, CO",
+              subtitle: "Denver County, Colorado, US",
+              place_type: "City",
+              lng: -104.9903,
+              lat: 39.7392,
+            },
+          ],
+        }),
+      } as Response);
+
+      render(
+        <ControlBar
+          origin={{ name: "" }}
+          destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+          departureUtc="2026-12-08T11:00:00Z"
+          loadWeightLbs={42000}
+          intervalMiles={25}
+          loading={false}
+          onOriginChange={onOriginChange}
+          onDestinationChange={vi.fn()}
+          onSwapLocations={vi.fn()}
+          onDepartureChange={vi.fn()}
+          onLoadWeightChange={vi.fn()}
+          onIntervalChange={vi.fn()}
+          onSubmit={vi.fn()}
+        />,
+      );
+
+      const originInput = screen.getByRole("combobox", { name: /Origin/i });
+      fireEvent.focus(originInput);
+      fireEvent.change(originInput, { target: { value: "Denver" } });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Denver County, Colorado, US/i)).toBeInTheDocument();
+      });
+
+      fireEvent.keyDown(originInput, { key: "ArrowDown" });
+      fireEvent.keyDown(originInput, { key: "Enter" });
+
+      expect(onOriginChange).toHaveBeenLastCalledWith({
+        name: "Denver, CO",
+        label: "Denver, CO",
+        lng: -104.9903,
+        lat: 39.7392,
+      });
+    });
   });
 });

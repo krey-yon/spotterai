@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, ExternalLink, RefreshCw } from "lucide-react";
 import { CheckpointDetailPanel } from "./components/CheckpointDetailPanel";
 import { ControlBar } from "./components/ControlBar";
+import { isVerifiedLocation } from "./components/LocationCombobox";
 import { MapErrorBoundary } from "./components/MapErrorBoundary";
 import { RecommendationBanner } from "./components/RecommendationBanner";
 import { RouteComparisonTable } from "./components/RouteComparisonTable";
@@ -62,7 +63,7 @@ export function App() {
     if (!data?.routes.length) return;
     setSelectedRouteId((prev) => {
       if (prev && data.routes.some((r) => r.id === prev)) return prev;
-      return data.routes[0].id;
+      return (data.mode === "demo" ? data.routes.find((route) => route.is_fastest) : null)?.id ?? data.routes[0].id;
     });
     setSelectedCheckpoint(null);
   }, [data]);
@@ -109,7 +110,9 @@ export function App() {
     const nextDest = origin;
     setOrigin(nextOrig);
     setDestination(nextDest);
-    handleCalculate({ origin: nextOrig, destination: nextDest });
+    if (isVerifiedLocation(nextOrig) && isVerifiedLocation(nextDest)) {
+      handleCalculate({ origin: nextOrig, destination: nextDest });
+    }
   };
 
   const handleIntervalChange = (nextInterval: CheckpointInterval) => {
@@ -135,6 +138,8 @@ export function App() {
 
   const activeRoute =
     data?.routes.find((r) => r.id === selectedRouteId) ?? data?.routes[0] ?? null;
+
+  const recommendedRoute = data?.routes.find((route) => route.is_recommended);
 
   const displayOrigin = data?.origin.name ?? origin.name;
   const displayDest = data?.destination.name ?? destination.name;
@@ -166,7 +171,7 @@ export function App() {
         }
       : null;
 
-  const handleInspectWorstFromBanner = () => {
+  const handleInspectWorst = () => {
     if (!inspectTargetRoute?.summary.worst_stretch) return;
     const targetCp = inspectTargetRoute.checkpoints.find(
       (c) => c.index === inspectTargetRoute.summary.worst_stretch?.checkpoint_index,
@@ -178,7 +183,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F3F6FA] text-slate-900">
+    <div className="min-h-screen bg-[var(--rw-bg)] text-slate-900">
       <TopBar
         mode={mode}
         onSelectMode={handleToggleMode}
@@ -205,7 +210,7 @@ export function App() {
         onSubmit={() => handleCalculate()}
       />
 
-      <main className="mx-auto max-w-[1440px] p-4 sm:px-6 sm:py-4">
+      <main className="dashboard-shell py-3">
         {error && (
           <div
             role="alert"
@@ -240,59 +245,47 @@ export function App() {
           </div>
         )}
 
-        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start">
-          {/* On narrow screens, lead with the recommendation decision banner */}
-          <div className="lg:hidden">
-            <RecommendationBanner
-              recommendation={data?.recommendation}
-              mode={data?.mode ?? mode}
-              fetchedAtUtc={fetchedAtUtc}
-              inspectTarget={inspectTarget}
-              onInspectWorst={handleInspectWorstFromBanner}
-              loading={loading}
-            />
-          </div>
-
-          {/* Left pane: Interactive Corridor Map & 0–48h Heatmap */}
-          <MapErrorBoundary>
-            <RouteMap
-              routes={data?.routes ?? []}
-              selectedRouteId={activeRoute?.id ?? ""}
-              selectedCheckpoint={selectedCheckpoint}
-              originName={displayOrigin}
-              destinationName={displayDest}
-              heatmapFrames={data?.heatmap_frames ?? []}
-              hourOffset={hourOffset}
-              isPlaying={isPlaying}
-              onTogglePlay={togglePlay}
-              onHourChange={selectHour}
-              onSelectRoute={(routeId) => {
-                setSelectedRouteId(routeId);
-                setSelectedCheckpoint(null);
-              }}
-              onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
-            />
-          </MapErrorBoundary>
-
-          {/* Right pane: Recommendation Banner + 3 Routes Table + Route Checkpoints */}
-          <div className="flex flex-col gap-3.5">
-            <div className="hidden lg:block">
+        <div className="dashboard-grid">
+          {(data?.recommendation || loading) && (
+            <div className="dashboard-recommendation">
               <RecommendationBanner
                 recommendation={data?.recommendation}
                 mode={data?.mode ?? mode}
                 fetchedAtUtc={fetchedAtUtc}
-                inspectTarget={inspectTarget}
-                onInspectWorst={handleInspectWorstFromBanner}
                 loading={loading}
               />
             </div>
+          )}
 
+          <div className="dashboard-map">
+            <MapErrorBoundary>
+              <RouteMap
+                routes={data?.routes ?? []}
+                selectedRouteId={activeRoute?.id ?? ""}
+                selectedCheckpoint={selectedCheckpoint}
+                originName={displayOrigin}
+                destinationName={displayDest}
+                heatmapFrames={data?.heatmap_frames ?? []}
+                hourOffset={hourOffset}
+                isPlaying={isPlaying}
+                onTogglePlay={togglePlay}
+                onHourChange={selectHour}
+                onSelectRoute={(routeId) => {
+                  setSelectedRouteId(routeId);
+                  setSelectedCheckpoint(null);
+                }}
+                onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
+              />
+            </MapErrorBoundary>
+          </div>
+
+          <div className="dashboard-results">
             <RouteComparisonTable
               routes={data?.routes ?? []}
               selectedRouteId={activeRoute?.id ?? ""}
               originName={displayOrigin}
               destinationName={displayDest}
-              intervalMiles={intervalMiles}
+              intervalMiles={data?.interval_miles ?? intervalMiles}
               routesRequested={data?.routes_requested}
               routesReturned={data?.routes_returned}
               isStale={isStale}
@@ -303,12 +296,50 @@ export function App() {
               }}
             />
 
+            {activeRoute && (
+              <div className="dashboard-panel route-status">
+                {recommendedRoute && (
+                  <button
+                    type="button"
+                    className="route-status-chip"
+                    onClick={() => {
+                      setSelectedRouteId(recommendedRoute.id);
+                      setSelectedCheckpoint(null);
+                    }}
+                  >
+                    <span className="route-code" style={{ backgroundColor: recommendedRoute.badge_color }}>
+                      {recommendedRoute.code}
+                    </span>
+                    Recommended
+                  </button>
+                )}
+                <span className="route-status-chip">
+                  <span className="route-code" style={{ backgroundColor: activeRoute.badge_color }}>
+                    {activeRoute.code}
+                  </span>
+                  Viewing
+                </span>
+                {inspectTarget && (
+                  <button
+                    type="button"
+                    onClick={handleInspectWorst}
+                    title={`Jump to ${inspectTarget.routeCode}'s worst stretch (${inspectTarget.label})`}
+                    className="route-inspect"
+                  >
+                    <ExternalLink size={14} aria-hidden="true" />
+                    Inspect worst stretch
+                  </button>
+                )}
+              </div>
+            )}
+
             <CheckpointDetailPanel
               route={activeRoute}
               originName={displayOrigin}
               destinationName={displayDest}
               departureUtc={data?.departure_utc ?? departureUtc}
-              intervalMiles={intervalMiles}
+              intervalMiles={data?.interval_miles ?? intervalMiles}
+              mode={data?.mode ?? mode}
               selectedCheckpointIndex={selectedCheckpoint?.index ?? null}
               onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
             />

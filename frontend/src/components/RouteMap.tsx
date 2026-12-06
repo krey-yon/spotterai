@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import maplibregl from "maplibre-gl";
 import { ChevronDown, ChevronUp, Minus, Pause, Play, Plus } from "lucide-react";
 import { formatEtMonthDayTime } from "../lib/format";
@@ -7,6 +7,13 @@ import type { Checkpoint, HeatmapFrame, RouteOption } from "../types/routing";
 import { FallbackCorridorMap } from "./FallbackCorridorMap";
 
 // Free zero-key Carto Voyager GL basemap with rich blue water & soft land tones matching reference UI
+const OVERLAY_LEGEND = [
+  { label: "Light", color: "#7DD3FC" },
+  { label: "Moderate", color: "#3B6EF6" },
+  { label: "Heavy", color: "#A855F7" },
+  { label: "Peak", color: "#C93B3B" },
+];
+
 const VOYAGER_STYLE =
   "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
 
@@ -169,7 +176,7 @@ export function RouteMap({
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const [mapReady, setMapReady] = useState(false);
-  const [legendOpen, setLegendOpen] = useState(true);
+  const [legendOpen, setLegendOpen] = useState(() => window.innerWidth > 480);
   const [webglFallback, setWebglFallback] = useState<boolean>(() => !isWebGLAvailable());
   const [fallbackReason, setFallbackReason] = useState<string>("");
 
@@ -179,6 +186,7 @@ export function RouteMap({
   );
 
   const activeFrame = heatmapFrames[hourOffset] ?? heatmapFrames[0];
+  const showNoTravel = routes.some((route) => route.summary.has_no_travel);
 
   const callbacksRef = useRef({ onSelectRoute, onSelectCheckpoint });
   callbacksRef.current = { onSelectRoute, onSelectCheckpoint };
@@ -209,10 +217,14 @@ export function RouteMap({
       return;
     }
 
+    let baseMapReady = false;
     map.on("error", (ev) => {
       const msg = String((ev as { error?: Error })?.error?.message ?? "");
       if (msg.toLowerCase().includes("webgl")) {
         setFallbackReason("WebGL context error");
+        setWebglFallback(true);
+      } else if (!baseMapReady && msg) {
+        setFallbackReason("Basemap unavailable");
         setWebglFallback(true);
       }
     });
@@ -224,6 +236,10 @@ export function RouteMap({
       setWebglFallback(true);
     };
     canvas.addEventListener("webglcontextlost", handleContextLost);
+
+    map.on("style.load", () => {
+      baseMapReady = true;
+    });
 
     map.on("load", () => {
       try {
@@ -582,7 +598,12 @@ export function RouteMap({
       }
       if (count > 0) {
         map.fitBounds(bounds, {
-          padding: { top: 108, bottom: 168, left: 105, right: 95 },
+          padding: {
+            top: 88,
+            bottom: 116,
+            left: Math.min(110, map.getContainer().clientWidth * 0.16),
+            right: Math.min(95, map.getContainer().clientWidth * 0.14),
+          },
           duration: 500,
         });
       }
@@ -612,26 +633,28 @@ export function RouteMap({
   }, [selectedCheckpoint, mapReady, webglFallback]);
 
   return (
-    <div className="relative h-[500px] w-full overflow-hidden rounded-xl border border-slate-200 bg-[#DCEAF7] shadow-xs lg:h-[680px]">
-      {webglFallback ? (
-        <FallbackCorridorMap
-          routes={routes}
-          selectedRouteId={selectedRoute?.id ?? ""}
-          selectedCheckpoint={selectedCheckpoint}
-          originName={originName}
-          destinationName={destinationName}
-          activeFrame={activeFrame}
-          reasonMessage={fallbackReason}
-          onSelectRoute={onSelectRoute}
-          onSelectCheckpoint={onSelectCheckpoint}
-        />
-      ) : (
-        <div ref={containerRef} className="h-full w-full" />
-      )}
+    <div className="dashboard-panel corridor-map relative overflow-hidden bg-[#DCEAF7]">
+      <div className="absolute inset-0">
+        {webglFallback ? (
+          <FallbackCorridorMap
+            routes={routes}
+            selectedRouteId={selectedRoute?.id ?? ""}
+            selectedCheckpoint={selectedCheckpoint}
+            originName={originName}
+            destinationName={destinationName}
+            activeFrame={activeFrame}
+            reasonMessage={fallbackReason}
+            onSelectRoute={onSelectRoute}
+            onSelectCheckpoint={onSelectCheckpoint}
+          />
+        ) : (
+          <div ref={containerRef} className="h-full w-full" />
+        )}
+      </div>
 
       {/* Top floating Forecast slider bar */}
-      <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 shadow-md backdrop-blur-xs">
-        <span className="text-[13px] font-bold text-slate-900">Forecast</span>
+      <div className="forecast-bar absolute z-10">
+        <span className="forecast-title">Forecast (0–48h)</span>
 
         <button
           type="button"
@@ -646,18 +669,7 @@ export function RouteMap({
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => onHourChange(Math.max(0, hourOffset - 1))}
-          disabled={hourOffset <= 0}
-          aria-label="Step forecast backward 1 hour"
-          title="Step back 1 hour"
-          className="h-7 rounded-md border border-slate-300 bg-white px-1.5 text-[11.5px] font-semibold text-slate-700 tabular-nums hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
-        >
-          −1h
-        </button>
-
-        <div className="flex min-w-[120px] flex-1 items-center gap-1.5">
+        <div className="forecast-range">
           <button
             type="button"
             onClick={() => onHourChange(0)}
@@ -675,45 +687,28 @@ export function RouteMap({
             aria-label="Forecast hour offset (0 to 48 hours)"
             onChange={(e) => onHourChange(Number(e.target.value))}
             className="rw-slider w-full cursor-pointer"
+            style={{ "--forecast-progress": `${hourOffset / 48 * 100}%` } as CSSProperties}
           />
           <span className="text-xs font-medium text-slate-600 tabular-nums">48h</span>
         </div>
-
-        <button
-          type="button"
-          onClick={() => onHourChange(Math.min(48, hourOffset + 1))}
-          disabled={hourOffset >= 48}
-          aria-label="Step forecast forward 1 hour"
-          title="Step forward 1 hour"
-          className="h-7 rounded-md border border-slate-300 bg-white px-1.5 text-[11.5px] font-semibold text-slate-700 tabular-nums hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
-        >
-          +1h
-        </button>
 
         <select
           aria-label="Select forecast hour"
           title="Select forecast overlay hour (0–48h)"
           value={hourOffset}
           onChange={(e) => onHourChange(Number(e.target.value))}
-          className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 tabular-nums focus:border-[#1D5FD1] focus:outline-none focus:ring-2 focus:ring-[#1D5FD1]/20"
+          className="forecast-select h-7 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 tabular-nums"
         >
           {Array.from({ length: 49 }, (_, hr) => {
             const frame = heatmapFrames[hr];
-            const stamp = frame ? `${formatEtMonthDayTime(frame.timestamp_utc)} ET` : "";
+            const stamp = frame ? `${formatEtMonthDayTime(frame.timestamp_utc, true)} ET` : "";
             return (
               <option key={hr} value={hr}>
-                +{hr}h{stamp ? `  ${stamp}` : ""}
+                {stamp || `+${hr}h`}
               </option>
             );
           })}
         </select>
-
-        <span
-          title="Forecast slider updates the weather overlay only; route risk scores stay locked to each checkpoint's truck ETA."
-          className="hidden sm:inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700"
-        >
-          Scores @ truck ETA
-        </span>
       </div>
 
       {/* Left floating zoom controls (WebGL mode only) */}
@@ -738,82 +733,69 @@ export function RouteMap({
         </div>
       )}
 
-      {/* Bottom-left collapsible Route Weather legend */}
-      <div className="absolute bottom-3 left-3 z-10 w-fit rounded-xl border border-slate-200/90 bg-white/95 shadow-md backdrop-blur-xs">
-        <button
-          type="button"
-          onClick={() => setLegendOpen((prev) => !prev)}
-          aria-expanded={legendOpen}
-          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs font-bold text-slate-900 hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] ${
-            legendOpen ? "rounded-t-xl border-b border-slate-100" : "rounded-xl"
-          }`}
-        >
-          <span>Route Weather (Next 48h)</span>
-          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-600">
-            {legendOpen ? (
-              <>
-                <span>Hide</span>
-                <ChevronDown className="h-3.5 w-3.5" />
-              </>
-            ) : (
-              <>
-                <span>Show</span>
-                <ChevronUp className="h-3.5 w-3.5" />
-              </>
-            )}
-          </span>
-        </button>
-        {legendOpen && (
-          <div className="space-y-2.5 p-3 pt-2">
-            <div>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                Route lines · risk at truck ETA
-              </p>
-              <ul className="space-y-1.5">
-                {RISK_LEGEND_ITEMS.map((item) => (
-                  <li
-                    key={item.slug}
-                    className="flex items-center gap-2 whitespace-nowrap text-xs"
+      <div className="map-legend absolute z-10">
+        <div className={legendOpen ? "map-legend-grid" : undefined}>
+          <button
+            type="button"
+            onClick={() => setLegendOpen((prev) => !prev)}
+            aria-expanded={legendOpen}
+            aria-label="Route Weather (Next 48h)"
+            className="map-legend-toggle"
+          >
+            <span>{legendOpen ? "Forecast (map)" : "Map legend"}</span>
+            {legendOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+          </button>
+          {legendOpen && (
+            <>
+              <p className="map-legend-risk font-bold">Route risk at truck ETA</p>
+              <div>
+                <span className="sr-only">Map overlay · forecast</span>
+                <ul className="map-legend-list">
+                  {OVERLAY_LEGEND.map(({ label, color }) => (
+                    <li key={label}>
+                      <span className="map-legend-swatch" style={{ backgroundColor: color }} aria-hidden="true" />
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+                <div className="forecast-stepper">
+                  <button
+                    type="button"
+                    onClick={() => onHourChange(Math.max(0, hourOffset - 1))}
+                    disabled={hourOffset <= 0}
+                    aria-label="Step forecast backward 1 hour"
+                    title="Step back 1 hour"
+                    className="forecast-step"
                   >
-                    <span
-                      className="h-2.5 w-6 shrink-0 rounded-full"
-                      style={{ backgroundColor: item.color }}
-                      aria-hidden="true"
-                    />
-                    <span className="text-slate-700">
-                      <strong className="font-semibold text-slate-900">{item.label}</strong>
-                      {" — "}
-                      {item.description}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+                    −1h
+                  </button>
 
-            <div className="border-t border-slate-200/80 pt-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                <span>Map overlay · forecast</span>
-                <span className="normal-case font-semibold text-[#1D5FD1] tabular-nums">
-                  +{hourOffset}h
-                  {activeFrame ? ` · ${formatEtMonthDayTime(activeFrame.timestamp_utc)} ET` : ""}
-                </span>
+                  <button
+                    type="button"
+                    onClick={() => onHourChange(Math.min(48, hourOffset + 1))}
+                    disabled={hourOffset >= 48}
+                    aria-label="Step forecast forward 1 hour"
+                    title="Step forward 1 hour"
+                    className="forecast-step"
+                  >
+                    +1h
+                  </button>
+                </div>
               </div>
-              <div
-                aria-hidden="true"
-                className="mt-1.5 h-2 w-full rounded-full"
-                style={{
-                  background:
-                    "linear-gradient(90deg, #7DD3FC 0%, #3B6EF6 35%, #9333EA 68%, #C93B3B 100%)",
-                }}
-              />
-              <div className="mt-1 flex justify-between text-[10.5px] font-medium text-slate-600">
-                <span>Calm</span>
-                <span>Moderate</span>
-                <span>Storm / High</span>
+              <div className="map-legend-risk">
+                <span className="sr-only">Route lines · risk at truck ETA. Scores @ truck ETA.</span>
+                <ul className="map-legend-list">
+                  {[...RISK_LEGEND_ITEMS].reverse().filter((item) => showNoTravel || item.slug !== "no_travel").map((item) => (
+                    <li key={item.slug}>
+                      <span className="map-legend-dot" data-risk={item.slug} style={{ "--risk-color": item.color } as CSSProperties} aria-hidden="true" />
+                      <span><strong>{item.label}</strong> <span className="map-legend-description">({item.description})</span></span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </div>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

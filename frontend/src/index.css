@@ -16,6 +16,9 @@
   --rw-high: #9333ea;
   --rw-severe: #c93b3b;
   --rw-no-travel: #475569;
+  --rw-radius: 9px;
+  --rw-gutter: clamp(12px, 1.75vw, 30px);
+  --rw-panel-gap: 9px;
 }
 
 body {
@@ -83,5 +86,811 @@ input[type="range"].rw-slider::-moz-range-thumb {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+.dashboard-shell {
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+  padding-inline: var(--rw-gutter);
+}
+
+.route-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.route-form-locations {
+  grid-column: 1 / -1;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rw-panel-gap);
+}
+
+.dashboard-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rw-panel-gap);
+  min-width: 0;
+}
+
+.dashboard-panel {
+  border: 1px solid var(--rw-border);
+  border-radius: var(--rw-radius);
+  background-color: var(--rw-surface);
+}
+
+.dashboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.dashboard-table th,
+.dashboard-table td {
+  padding: 5px 7px;
+}
+
+.dashboard-table :is(td, th):first-child {
+  padding-left: 13px;
+}
+
+.dashboard-table :is(td, th):last-child {
+  padding-right: 13px;
+}
+
+.comparison-table {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.comparison-table thead {
+  background-color: #f8fafc;
+}
+
+.comparison-table thead tr {
+  font-size: 11px;
+}
+
+.comparison-radio {
+  width: 14px;
+  height: 14px;
+}
+
+.table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.route-code {
+  display: inline-flex;
+  min-width: 30px;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: white;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.route-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  background-color: #f8fafc;
+}
+
+.route-status-chip,
+.route-inspect {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border: 1px solid var(--rw-border);
+  border-radius: 6px;
+  background-color: var(--rw-surface);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.route-inspect {
+  margin-left: auto;
+  border-color: var(--rw-border-strong);
+  background-color: #eef3f8;
+}
+
+button.route-status-chip:hover,
+.route-inspect:hover {
+  background-color: #e8f0fb;
+}
+
+.checkpoint-table {
+  min-width: 465px;
+}
+
+.checkpoint-table tbody {
+  font-size: 11px;
+}
+
+.checkpoint-table td {
+  padding-block: 4px;
+  line-height: 1.35;
+}
+
+.checkpoint-table th {
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.checkpoint-scroll {
+  max-height: 230px;
+}
+
+.checkpoint-reason {
+  display: block;
+  max-width: 13ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkpoint-source {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: #eaf0f7;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #334155;
+}
+
+.corridor-map {
+  width: 100%;
+  min-height: 420px;
+  background-color: #dceaf7;
+}
+
+.forecast-bar,
+.map-legend {
+  border: 1px solid var(--rw-border);
+  border-radius: var(--rw-radius);
+  background-color: rgb(255 255 255 / 97%);
+  box-shadow: 0 2px 8px rgb(15 23 42 / 9%);
+}
+
+.forecast-bar {
+  inset: 10px 10px auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
+  padding: 5px 9px;
+}
+
+.forecast-bar select {
+  min-height: 26px;
+}
+
+.forecast-title {
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.forecast-range {
+  display: flex;
+  flex: 1 1 100px;
+  align-items: center;
+  gap: 7px;
+}
+
+.forecast-select {
+  max-width: 100%;
+}
+
+input[type="range"].rw-slider {
+  background: linear-gradient(
+    to right,
+    var(--rw-brand) 0 var(--forecast-progress, 0%),
+    #dbe7f7 var(--forecast-progress, 0%) 100%
+  );
+}
+
+.map-legend {
+  left: 10px;
+  bottom: 12px;
+  max-width: calc(100% - 20px);
+  padding: 8px 10px;
+  color: var(--rw-text);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.map-legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: start;
+  justify-content: space-between;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.map-legend-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 10px;
+  align-items: start;
+}
+
+.map-legend-risk {
+  border-left: 1px solid var(--rw-border);
+  padding-left: 10px;
+}
+
+.map-legend-list {
+  display: grid;
+  gap: 2px;
+  line-height: 1.3;
+}
+
+.map-legend-list li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.map-legend-swatch,
+.map-legend-dot {
+  flex: none;
+  border-radius: 999px;
+}
+
+.map-legend-swatch {
+  width: 19px;
+  height: 7px;
+  opacity: 0.74;
+}
+
+.map-legend-dot {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--risk-color);
+  background-color: var(--risk-color);
+}
+
+.map-legend-dot[data-risk="low"] {
+  background-color: white;
+}
+
+.dashboard-shell :is(button, select, input, summary, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--rw-brand);
+  outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  .route-form {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1fr) auto;
+  }
+
+  .corridor-map {
+    min-height: 445px;
+  }
+}
+
+@media (min-width: 1000px) {
+  .route-form {
+    grid-template-columns: minmax(0, 3.5fr) minmax(0, 1.58fr) minmax(0, 0.98fr) minmax(0, 1.22fr) auto;
+  }
+
+  .route-form-locations {
+    grid-column: auto;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas:
+      "map recommendation"
+      "map results";
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: clamp(12px, 1.25vw, 22px);
+  }
+
+  .dashboard-map { grid-area: map; }
+  .dashboard-recommendation { grid-area: recommendation; }
+  .dashboard-results { grid-area: results; min-height: 0; }
+
+  .dashboard-grid:not(:has(.dashboard-recommendation)) {
+    grid-template-areas: "map results";
+    grid-template-rows: auto;
+  }
+
+  .dashboard-results .checkpoint-panel[data-collapsed="false"] {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .checkpoint-panel[data-expanded="false"] .checkpoint-scroll {
+    contain: size;
+    flex: 1 1 auto;
+    max-height: none;
+  }
+
+  .corridor-map {
+    min-height: 470px;
+    aspect-ratio: 1.13;
+  }
+}
+
+@media (max-width: 480px) {
+  .route-form :is(input, button),
+  .route-form [role="group"] {
+    min-height: 40px;
+  }
+
+  .route-form button[aria-label^="Clear"] {
+    min-height: 32px;
+  }
+
+  .route-form button[type="submit"] {
+    padding-inline: 7px;
+  }
+
+  .forecast-select {
+    margin-left: auto;
+  }
+
+  .map-legend {
+    left: 7px;
+    bottom: 8px;
+    padding: 6px 8px;
+    font-size: 10px;
+  }
+}
+
+.dashboard-header {
+  padding-block: 5px;
+}
+
+@media (min-width: 1000px) {
+  .dashboard-header {
+    padding-block: 4px;
+  }
+
+  .dashboard-header h1 {
+    font-size: 16px;
+  }
+
+  .dashboard-header button[aria-expanded] {
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 10px;
+  }
+
+  .dashboard-header .dashboard-logo {
+    width: 25px;
+    height: 25px;
+  }
+
+  .checkpoint-panel .dashboard-icon-button {
+    height: 22px;
+  }
+
+  .route-form {
+    padding-block: 4px 6px;
+  }
+
+  .route-form :is(input, button, .route-form-interval) {
+    height: 29px;
+  }
+
+  .route-form .route-form-locations > button {
+    width: 29px;
+  }
+
+  .route-form .route-form-interval button {
+    height: 100%;
+  }
+
+  .route-form .route-form-locations button[aria-label^="Clear"] {
+    height: 23px;
+  }
+
+  .route-form label,
+  .route-form .route-form-interval,
+  .route-form .route-form-submit {
+    font-size: 11px;
+  }
+
+  .route-form-submit {
+    padding-inline: 12px;
+  }
+
+  .dashboard-grid {
+    --rw-panel-gap: 8px;
+  }
+
+  main.dashboard-shell {
+    padding-block: 5px 14px;
+  }
+
+  .comparison-header {
+    padding-block: 4px;
+  }
+
+  .comparison-header h2 {
+    font-size: 13px;
+  }
+
+  .route-status {
+    padding-block: 4px;
+  }
+
+  .comparison-estimate {
+    font-size: 10px;
+  }
+
+  .recommendation-card {
+    padding-block: 5px;
+  }
+
+  .recommendation-card p:first-child {
+    font-size: 15px;
+  }
+
+  .route-status-chip,
+  .route-inspect {
+    min-height: 27px;
+  }
+
+  .checkpoint-summary {
+    font-size: 10px;
+  }
+
+  .dashboard-table th,
+  .dashboard-table td {
+    padding-inline: 5px;
+  }
+
+  .dashboard-table :is(td, th):first-child {
+    padding-left: 10px;
+  }
+
+  .dashboard-table :is(td, th):last-child {
+    padding-right: 10px;
+  }
+
+  .checkpoint-table td {
+    padding-block: 2px;
+  }
+}
+
+@media (min-width: 1000px) and (max-width: 1150px) {
+  .comparison-table {
+    min-width: 0;
+    font-size: 11px;
+  }
+
+  .comparison-table thead tr,
+  .checkpoint-table th {
+    font-size: 10px;
+  }
+
+  .checkpoint-table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .checkpoint-table th:first-child { width: 6%; }
+  .checkpoint-table th:nth-child(2) { width: 31%; }
+  .checkpoint-table th:nth-child(3) { width: 16%; }
+  .checkpoint-table th:nth-child(4) { width: 25%; }
+  .checkpoint-table th:nth-child(5) { width: 14%; }
+  .checkpoint-table th:last-child { width: 8%; }
+
+  .checkpoint-table td {
+    font-size: 10px;
+  }
+
+  .checkpoint-table .checkpoint-eta,
+  .checkpoint-table td:last-child {
+    padding-inline: 3px;
+  }
+
+  .checkpoint-table .checkpoint-eta {
+    white-space: nowrap;
+  }
+
+  .checkpoint-table td:last-child .checkpoint-source {
+    padding-inline: 3px;
+    font-size: 9px;
+  }
+
+  .checkpoint-table th:nth-child(5) {
+    font-size: 9px;
+  }
+
+  .checkpoint-table th {
+    padding-inline: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .checkpoint-table td:nth-child(2) span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .checkpoint-table td:nth-child(5) {
+    min-width: 0;
+  }
+
+  .checkpoint-reason {
+    max-width: 100%;
+  }
+
+}
+
+.departure-short {
+  display: none;
+}
+
+.fallback-note {
+  right: 10px;
+  bottom: 12px;
+  font-size: 10px;
+}
+
+@media (max-width: 1150px) {
+  .departure-full {
+    display: none;
+  }
+
+  .departure-short {
+    display: inline;
+  }
+}
+
+@media (max-width: 480px) {
+  .forecast-bar button {
+    min-height: 32px;
+  }
+}
+
+.checkpoint-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.checkpoint-scroll {
+  min-height: 0;
+  border-radius: 0 0 calc(var(--rw-radius) - 1px) calc(var(--rw-radius) - 1px);
+}
+
+.checkpoint-panel[data-expanded="true"] .checkpoint-scroll {
+  max-height: none;
+}
+
+.dashboard-icon-button {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  flex: none;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--rw-muted);
+  cursor: pointer;
+}
+
+.dashboard-icon-button::-webkit-details-marker {
+  display: none;
+}
+
+.dashboard-icon-button:hover,
+.checkpoint-options[open] .dashboard-icon-button {
+  background: #edf3fa;
+}
+
+.checkpoint-options {
+  position: relative;
+}
+
+.checkpoint-options-content {
+  position: absolute;
+  z-index: 20;
+  inset: calc(100% + 4px) -26px auto auto;
+  width: min(355px, calc(100vw - 48px));
+  overflow: hidden;
+  border: 1px solid var(--rw-border);
+  border-radius: var(--rw-radius);
+  background: var(--rw-surface);
+  box-shadow: 0 4px 16px rgb(15 23 42 / 13%);
+}
+
+.forecast-stepper {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.forecast-step {
+  min-width: 26px;
+  height: 18px;
+  border: 1px solid var(--rw-border);
+  border-radius: 4px;
+  color: var(--rw-muted);
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.forecast-step:disabled {
+  opacity: 0.45;
+}
+
+.forecast-step:hover:not(:disabled) {
+  background: #edf3fa;
+}
+
+@media (max-width: 480px) {
+  .corridor-map {
+    min-height: 370px;
+  }
+
+  .fallback-note {
+    right: 7px;
+    bottom: 8px;
+    font-size: 9px;
+  }
+
+  .comparison-table {
+    table-layout: fixed;
+    font-size: 10px;
+  }
+
+  .comparison-table th:first-child { width: 7%; }
+  .comparison-table th:nth-child(2) { width: 32%; }
+  .comparison-table th:nth-child(3) { width: 15%; }
+  .comparison-table th:nth-child(4) { width: 15%; }
+  .comparison-table th:nth-child(5) { width: 13%; }
+  .comparison-table th:last-child { width: 18%; }
+
+  .comparison-table th,
+  .comparison-table th button {
+    white-space: normal;
+  }
+
+  .comparison-table th button svg {
+    width: 9px;
+    flex: none;
+  }
+
+  .comparison-table th,
+  .comparison-table td {
+    padding-inline: 3px;
+  }
+
+  .comparison-table :is(th, td):first-child {
+    padding-left: 6px;
+  }
+
+  .comparison-table :is(th, td):last-child {
+    padding-right: 6px;
+  }
+
+  .comparison-table thead tr {
+    font-size: 10px;
+  }
+
+  .comparison-route {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .comparison-route .route-code,
+  .route-status .route-code {
+    min-width: 24px;
+    font-size: 10px;
+  }
+
+  .comparison-duration {
+    display: block;
+    font-size: 9px;
+  }
+
+  .comparison-duration-heading,
+  .checkpoint-heading-detail {
+    display: none;
+  }
+
+  .comparison-route-detail {
+    white-space: normal;
+  }
+
+  .checkpoint-table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .checkpoint-table th,
+  .checkpoint-table td {
+    padding-inline: 3px;
+    font-size: 10px;
+  }
+
+  .checkpoint-table :is(td, th):first-child,
+  .checkpoint-table :is(td, th):last-child {
+    padding-inline: 3px;
+  }
+
+  .checkpoint-table th:first-child { width: 6%; }
+  .checkpoint-table th:nth-child(2) { width: 30%; }
+  .checkpoint-table th:nth-child(3) { width: 19%; }
+  .checkpoint-table th:nth-child(4) { width: 22%; }
+  .checkpoint-table th:nth-child(5) { width: 13%; }
+  .checkpoint-table th:last-child { width: 10%; }
+
+  .checkpoint-table td:nth-child(2) span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .checkpoint-table td.checkpoint-eta {
+    font-size: 9px;
+  }
+
+  .checkpoint-weather {
+    flex-wrap: wrap;
+    gap: 1px 3px;
+  }
+
+  .checkpoint-weather svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .checkpoint-source {
+    padding-inline: 3px;
+    font-size: 9px;
+  }
+
+  .route-status {
+    gap: 4px;
+  }
+
+  .route-status-chip,
+  .route-inspect {
+    gap: 4px;
+    padding-inline: 5px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .route-inspect svg {
+    width: 12px;
+  }
+
+  .checkpoint-options .dashboard-icon-button,
+  .checkpoint-panel button.dashboard-icon-button {
+    width: 36px;
+    height: 36px;
+  }
+
+  .map-legend-description {
+    display: none;
   }
 }

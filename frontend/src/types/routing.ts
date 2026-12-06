@@ -12,6 +12,8 @@ export interface LocationValue {
 export interface GeocodeResult {
   name: string;
   label: string;
+  subtitle?: string;
+  place_type?: string;
   lng: number;
   lat: number;
 }

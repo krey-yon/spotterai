@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Info, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Info, Loader2, Truck } from "lucide-react";
 import { formatDuration, formatEtTimeOnly } from "../lib/format";
 import type { CheckpointInterval, RouteOption } from "../types/routing";
 
-type SortColumn = "recommended" | "severe" | "high" | "avg_risk" | "duration";
+type SortColumn = "recommended" | "distance" | "severe" | "high" | "avg_risk" | "duration";
 type SortDirection = "asc" | "desc";
 
 interface RouteComparisonTableProps {
@@ -51,7 +51,9 @@ export function RouteComparisonTable({
     }
     copy.sort((a, b) => {
       let diff = 0;
-      if (sortCol === "severe") {
+      if (sortCol === "distance") {
+        diff = a.distance_miles - b.distance_miles;
+      } else if (sortCol === "severe") {
         diff = a.summary.severe_miles - b.summary.severe_miles;
       } else if (sortCol === "high") {
         diff = a.summary.high_miles - b.summary.high_miles;
@@ -66,7 +68,7 @@ export function RouteComparisonTable({
   }, [routes, sortCol, sortDir]);
 
   const SortIcon = ({ col }: { col: SortColumn }) => {
-    if (sortCol !== col) return <ArrowUpDown className="h-3 w-3 text-slate-400" />;
+    if (sortCol !== col) return null;
     return sortDir === "asc" ? (
       <ArrowUp className="h-3 w-3 text-[#1D5FD1]" />
     ) : (
@@ -88,11 +90,11 @@ export function RouteComparisonTable({
   return (
     <section
       aria-label="Route comparison"
-      className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
+      className="dashboard-panel comparison-panel"
     >
-      <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
+      <div className="comparison-header relative flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-slate-200 px-3 py-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-[15px] font-bold text-slate-900">
+          <h2 className="text-[14px] font-bold text-slate-900">
             {routes.length} routes{" "}
             <span className="font-normal text-slate-600">
               ({originName} → {destinationName})
@@ -108,7 +110,7 @@ export function RouteComparisonTable({
         </div>
 
         <div className="relative flex items-center gap-2">
-          <span className="hidden sm:inline text-xs text-slate-600">
+          <span className="comparison-estimate hidden sm:inline text-xs text-slate-600">
             Est. from {intervalMiles}-mi samples
           </span>
           {sortCol !== "recommended" && (
@@ -125,11 +127,12 @@ export function RouteComparisonTable({
           )}
           <button
             type="button"
-            title="View 4-tier route ranking priority rules"
+            aria-label="Route ranking and sort options"
+            aria-expanded={showRulesTip}
+            title="Route ranking and sort options"
             onClick={() => setShowRulesTip((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
           >
-            <span>Sortable routes</span>
             <Info className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
@@ -142,6 +145,17 @@ export function RouteComparisonTable({
                 <li>Lowest average corridor risk (0–4)</li>
                 <li>Shortest travel time</li>
               </ol>
+              <button
+                type="button"
+                onClick={() => {
+                  toggleSort("avg_risk");
+                  setShowRulesTip(false);
+                }}
+                className="mt-2 inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 font-semibold hover:bg-slate-50"
+              >
+                Avg risk
+                <SortIcon col="avg_risk" />
+              </button>
             </div>
           )}
         </div>
@@ -168,13 +182,18 @@ export function RouteComparisonTable({
         </div>
       )}
 
-      <div className={`overflow-x-auto transition-opacity ${loading && routes.length > 0 ? "opacity-65" : ""}`}>
-        <table className="w-full border-collapse text-left">
+      <div role="region" aria-label="Route metrics" tabIndex={0} className={`overflow-x-auto transition-opacity ${loading && routes.length > 0 ? "opacity-65" : ""}`}>
+        <table className="dashboard-table comparison-table">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-700">
-              <th className="py-2 pl-4 pr-1.5 w-7">#</th>
-              <th className="py-2 px-1.5">Route</th>
-              <th className="py-2 px-1.5 text-right whitespace-nowrap">
+              <th scope="col" className="py-2 pl-4 pr-1.5 w-7">#</th>
+              <th scope="col" className="py-2 px-1.5">Route</th>
+              <th scope="col" className="text-right">
+                <button type="button" onClick={() => toggleSort("distance")} className="table-sort">
+                  Distance <SortIcon col="distance" />
+                </button>
+              </th>
+              <th scope="col" className="py-2 px-1.5 text-right whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => toggleSort("severe")}
@@ -186,7 +205,7 @@ export function RouteComparisonTable({
                   <SortIcon col="severe" />
                 </button>
               </th>
-              <th className="py-2 px-1.5 text-right whitespace-nowrap">
+              <th scope="col" className="py-2 px-1.5 text-right whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => toggleSort("high")}
@@ -198,34 +217,25 @@ export function RouteComparisonTable({
                   <SortIcon col="high" />
                 </button>
               </th>
-              <th className="py-2 px-1.5 text-right whitespace-nowrap">
-                <button
-                  type="button"
-                  onClick={() => toggleSort("avg_risk")}
-                  title="Distance-weighted average risk score (0.00 = Low, 4.00 = No Travel)"
-                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
-                    sortCol === "avg_risk" ? "font-bold text-[#1D5FD1]" : ""
-                  }`}
-                >
-                  <span>Avg risk</span>
-                  <SortIcon col="avg_risk" />
-                </button>
-              </th>
-              <th className="py-2 pl-1.5 pr-4 text-right whitespace-nowrap">
+              <th scope="col" className="py-2 pl-1.5 pr-4 text-right whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => toggleSort("duration")}
+                  aria-label="ETA (duration)"
                   className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
                     sortCol === "duration" ? "font-bold text-[#1D5FD1]" : ""
                   }`}
                 >
-                  <span>ETA (duration)</span>
+                  <span>ETA<span className="comparison-duration-heading"> (duration)</span></span>
                   <SortIcon col="duration" />
                 </button>
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-[13px]">
+          <tbody className="divide-y divide-slate-100">
+            {!routes.length && (
+              <tr><td colSpan={6} className="text-slate-600">Enter a corridor and calculate routes to compare forecasts.</td></tr>
+            )}
             {sortedRoutes.map((route) => {
               const selected = route.id === selectedRouteId;
               const lastCp = route.checkpoints[route.checkpoints.length - 1];
@@ -238,7 +248,11 @@ export function RouteComparisonTable({
               return (
                 <tr
                   key={route.id}
-                  onClick={() => onSelectRoute(route.id)}
+                  title={`Average risk: ${route.summary.average_risk.toFixed(2)} out of 4`}
+                  onClick={(event) => {
+                    if (!(event.target instanceof HTMLInputElement)) onSelectRoute(route.id);
+                  }}
+                  style={selected ? { backgroundColor: `color-mix(in srgb, ${route.badge_color} 8%, white)` } : undefined}
                   className={`cursor-pointer transition-colors ${
                     selected
                       ? "bg-[#EFF6FF] hover:bg-[#DBEAFE]/70"
@@ -252,37 +266,34 @@ export function RouteComparisonTable({
                       aria-label={`Select ${route.code} ${route.role_title}`}
                       checked={selected}
                       onChange={() => onSelectRoute(route.id)}
-                      className="h-4 w-4 cursor-pointer accent-[#1D5FD1]"
+                      className="comparison-radio cursor-pointer align-middle"
+                      style={{ accentColor: route.badge_color }}
                     />
                   </td>
                   <td className="py-2.5 px-1.5 align-middle">
-                    <div className="flex items-center gap-2">
+                    <div className="comparison-route flex items-center gap-2">
                       <span
-                        className="inline-flex min-w-[30px] items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-bold text-white"
+                        className="route-code"
                         style={{ backgroundColor: route.badge_color }}
                       >
                         {route.code}
                       </span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-slate-900" title={route.role_subtitle}>
                             {route.role_title}
                           </span>
-                          {selected && !route.is_recommended && (
-                            <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D5FD1]">
-                              Viewing
-                            </span>
-                          )}
                           {loadRuleCount > 0 && (
                             <span
                               title={`${loadRuleCount} checkpoint(s) elevated by payload wind rule`}
-                              className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                              className="inline-flex items-center rounded bg-amber-50 p-0.5 text-amber-800"
                             >
-                              Load rule
+                              <Truck size={12} aria-hidden="true" />
+                              <span className="sr-only">Load rule</span>
                             </span>
                           )}
                           {route.summary.has_no_travel && (
-                            <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                            <span className="comparison-route-detail rounded bg-slate-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                               No Travel (rule) {Math.round(route.summary.no_travel_miles)} mi
                             </span>
                           )}
@@ -292,11 +303,11 @@ export function RouteComparisonTable({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs leading-snug text-slate-600">
-                          {route.role_subtitle}
-                        </p>
                       </div>
                     </div>
+                  </td>
+                  <td className="text-right tabular-nums whitespace-nowrap">
+                    {Math.round(route.distance_miles)} mi
                   </td>
                   <td className="py-2.5 px-1.5 text-right font-semibold tabular-nums text-slate-900">
                     {Math.round(route.summary.severe_miles)}
@@ -304,12 +315,9 @@ export function RouteComparisonTable({
                   <td className="py-2.5 px-1.5 text-right font-semibold tabular-nums text-slate-900">
                     {Math.round(route.summary.high_miles)}
                   </td>
-                  <td className="py-2.5 px-1.5 text-right font-medium tabular-nums text-slate-700">
-                    {route.summary.average_risk.toFixed(2)}
-                  </td>
                   <td className="py-2.5 pl-1.5 pr-4 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                     {etaLabel}{" "}
-                    <span className="font-normal text-slate-600">({durLabel})</span>
+                    <span className="comparison-duration font-normal text-slate-600">({durLabel})</span>
                   </td>
                 </tr>
               );

@@ -1,23 +1,24 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  Ellipsis,
+  CloudRain,
   Flag,
   HelpCircle,
   MapPin,
-  OctagonAlert,
   Snowflake,
+  Wind,
+  Thermometer,
 } from "lucide-react";
 import {
   formatDuration,
   formatEtCheckpointTime,
   formatEtTimeOnly,
-  formatRainOrDash,
-  formatSnowOrDash,
 } from "../lib/format";
 import { isElevatedRisk } from "../lib/risk";
-import type { Checkpoint, CheckpointInterval, RouteOption } from "../types/routing";
+import type { Checkpoint, CheckpointInterval, DataMode, RouteOption } from "../types/routing";
 
 interface CheckpointDetailPanelProps {
   route: RouteOption | null;
@@ -25,6 +26,7 @@ interface CheckpointDetailPanelProps {
   destinationName: string;
   departureUtc?: string;
   intervalMiles: CheckpointInterval;
+  mode?: DataMode;
   selectedCheckpointIndex: number | null;
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
 }
@@ -35,12 +37,15 @@ export function CheckpointDetailPanel({
   destinationName,
   departureUtc,
   intervalMiles,
+  mode,
   selectedCheckpointIndex,
   onSelectCheckpoint,
 }: CheckpointDetailPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [expandedAll, setExpandedAll] = useState(false);
   const [hazardsOnly, setHazardsOnly] = useState(false);
+  const optionsRef = useRef<HTMLDetailsElement>(null);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Record<number, HTMLTableRowElement | null>>({});
 
   const hazardCheckpoints = useMemo(
@@ -53,6 +58,21 @@ export function CheckpointDetailPanel({
     [route],
   );
 
+  useEffect(() => {
+    if (selectedCheckpointIndex === null) return;
+    const row = rowRefs.current[selectedCheckpointIndex];
+    const container = tableScrollRef.current;
+    if (!row || !container) return;
+    const rowTop = row.getBoundingClientRect().top;
+    const containerTop = container.getBoundingClientRect().top;
+    const headerHeight = container.querySelector("thead")?.offsetHeight ?? 0;
+    if (rowTop < containerTop + headerHeight) {
+      container.scrollTop += rowTop - containerTop - headerHeight;
+    } else if (rowTop + row.offsetHeight > containerTop + container.clientHeight) {
+      container.scrollTop += rowTop + row.offsetHeight - containerTop - container.clientHeight;
+    }
+  }, [route?.id, selectedCheckpointIndex, collapsed, hazardsOnly]);
+
   if (!route) return null;
 
   const lastIdx = route.checkpoints.length - 1;
@@ -62,168 +82,196 @@ export function CheckpointDetailPanel({
       ? hazardCheckpoints
       : route.checkpoints;
 
+  const showOptions = hazardCheckpoints.length > 0 || visibleCheckpoints.length > 8 || Boolean(worstStretch);
+
+  const closeOptions = () => {
+    if (optionsRef.current) {
+      optionsRef.current.open = false;
+      optionsRef.current.querySelector("summary")?.focus();
+    }
+  };
+
   const handleJumpToWorstStretch = () => {
     if (!worstStretch) return;
     const targetCp = route.checkpoints.find(
       (c) => c.index === worstStretch.checkpoint_index,
     );
     if (!targetCp) return;
-    if (collapsed) setCollapsed(false);
+    closeOptions();
     onSelectCheckpoint(targetCp);
-    window.setTimeout(() => {
-      const row = rowRefs.current[targetCp.index];
-      if (row && typeof row.scrollIntoView === "function") {
-        row.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-    }, 30);
   };
 
   return (
     <section
       aria-label="Route checkpoints"
-      className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
+      className="dashboard-panel checkpoint-panel"
+      data-expanded={expandedAll && !collapsed}
+      data-collapsed={collapsed}
     >
-      <div className="space-y-2 border-b border-slate-200 px-4 py-2.5">
-        <div className="flex items-start justify-between gap-2">
+      <div className="border-b border-slate-200 px-3 py-1">
+        <div className="flex items-center justify-between gap-1">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span
+                className="route-code"
+                style={{ backgroundColor: route.badge_color }}
+              >
+                {route.code}
+              </span>
+              <h2 className="truncate text-[14.5px] font-bold leading-tight text-slate-900">
+                Route Checkpoints
+              </h2>
+            </div>
+          </div>
+          {!collapsed && showOptions && (
+            <details ref={optionsRef} className="checkpoint-options">
+              <summary
+                aria-label="Checkpoint options"
+                title="Checkpoint options"
+                className="dashboard-icon-button list-none"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") closeOptions();
+                }}
+              >
+                <Ellipsis size={15} aria-hidden="true" />
+              </summary>
+              <div
+                className="checkpoint-options-content"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") closeOptions();
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5">
+                  <div className="flex items-center gap-1.5">
+                    {hazardCheckpoints.length > 0 && (
+                      <div
+                        role="group"
+                        aria-label="Filter checkpoints"
+                        className="inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={!hazardsOnly}
+                          onClick={() => setHazardsOnly(false)}
+                          className={`px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${
+                            !hazardsOnly
+                              ? "bg-slate-800 text-white"
+                              : "bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          All ({route.checkpoints.length})
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={hazardsOnly}
+                          onClick={() => setHazardsOnly(true)}
+                          className={`border-l border-slate-200 px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${
+                            hazardsOnly
+                              ? "bg-slate-800 text-white"
+                              : "bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          Hazards ({hazardCheckpoints.length})
+                        </button>
+                      </div>
+                    )}
+                    {visibleCheckpoints.length > 8 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpandedAll((prev) => !prev);
+                          closeOptions();
+                        }}
+                        className="inline-flex shrink-0 items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+                      >
+                        {expandedAll ? "Compact" : "Expand all"}
+                      </button>
+                    )}
+                  </div>
+                  {worstStretch && (
+                    <button
+                      type="button"
+                      onClick={handleJumpToWorstStretch}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <span>Jump to worst stretch</span>
+                    </button>
+                  )}
+                </div>
+                {worstStretch && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/90 px-4 py-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10.5px] font-bold text-white"
+                          style={{ backgroundColor: worstStretch.risk_color }}
+                        >
+                          {worstStretch.risk_label} stretch
+                        </span>
+                        <span className="font-semibold text-slate-900">
+                          {worstStretch.start_label === worstStretch.end_label
+                            ? worstStretch.start_label
+                            : `${worstStretch.start_label} → ${worstStretch.end_label}`}
+                        </span>
+                        <span className="text-slate-600 tabular-nums">
+                          (MP {Math.round(worstStretch.start_mile)}–{Math.round(worstStretch.end_mile)} ·{" "}
+                          {formatEtTimeOnly(worstStretch.start_eta_utc)}–
+                          {formatEtTimeOnly(worstStretch.end_eta_utc)} ET)
+                        </span>
+                      </div>
+                      {worstStretch.reasons.length > 0 && (
+                        <p className="mt-0.5 text-xs text-slate-700">
+                          {worstStretch.reasons.join(" · ")}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
           <button
             type="button"
-            onClick={() => setCollapsed((prev) => !prev)}
+            aria-label={collapsed ? "Expand checkpoint panel" : "Collapse checkpoint panel"}
             aria-expanded={!collapsed}
-            className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md text-left hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            onClick={() => setCollapsed((prev) => !prev)}
+            className="dashboard-icon-button"
           >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span
-                  className="inline-flex min-w-[32px] items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-bold text-white"
-                  style={{ backgroundColor: route.badge_color }}
-                >
-                  {route.code}
-                </span>
-                <h2 className="truncate text-[14.5px] font-bold text-slate-900">
-                  {route.role_title} — Route Checkpoints
-                </h2>
-              </div>
-              <p className="mt-1 truncate text-xs text-slate-600 tabular-nums">
-                {originName} → {destinationName} &nbsp;·&nbsp;{" "}
-                {route.checkpoints.length} checkpoints &nbsp;·&nbsp;{" "}
-                {Math.round(route.summary.severe_miles)} severe mi &nbsp;·&nbsp;{" "}
-                {Math.round(route.summary.high_miles)} high mi &nbsp;·&nbsp;{" "}
-                {formatDuration(route.duration_seconds)}
-              </p>
-            </div>
-            {collapsed ? (
-              <ChevronDown className="h-4.5 w-4.5 shrink-0 text-slate-500" />
-            ) : (
-              <ChevronUp className="h-4.5 w-4.5 shrink-0 text-slate-500" />
-            )}
+            {collapsed ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
           </button>
         </div>
-
-        {!collapsed && (hazardCheckpoints.length > 0 || visibleCheckpoints.length > 8 || worstStretch) && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {hazardCheckpoints.length > 0 && (
-                <div
-                  role="group"
-                  aria-label="Filter checkpoints"
-                  className="inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={!hazardsOnly}
-                    onClick={() => setHazardsOnly(false)}
-                    className={`px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${
-                      !hazardsOnly
-                        ? "bg-slate-800 text-white"
-                        : "bg-white text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    All ({route.checkpoints.length})
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={hazardsOnly}
-                    onClick={() => setHazardsOnly(true)}
-                    className={`border-l border-slate-200 px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${
-                      hazardsOnly
-                        ? "bg-slate-800 text-white"
-                        : "bg-white text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    Hazards ({hazardCheckpoints.length})
-                  </button>
-                </div>
-              )}
-              {visibleCheckpoints.length > 8 && (
-                <button
-                  type="button"
-                  onClick={() => setExpandedAll((prev) => !prev)}
-                  className="inline-flex shrink-0 items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
-                >
-                  {expandedAll ? "Compact" : "Expand all"}
-                </button>
-              )}
-            </div>
-            {worstStretch && (
-              <button
-                type="button"
-                onClick={handleJumpToWorstStretch}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
-              >
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span>Jump to worst stretch</span>
-              </button>
-            )}
-          </div>
-        )}
+      <p className="checkpoint-summary mt-0.5 text-[11px] leading-tight text-slate-600 tabular-nums">
+        {originName} → {destinationName} ·{" "}
+        {route.checkpoints.length} checkpoints ·{" "}
+        {Math.round(route.summary.severe_miles)} severe mi ·{" "}
+        {Math.round(route.distance_miles)} mi ·{" "}
+        <span className="whitespace-nowrap">{formatDuration(route.duration_seconds)}</span>
+      </p>
       </div>
 
-      {!collapsed && worstStretch && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2 text-xs">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className="rounded-full px-2 py-0.5 text-[10.5px] font-bold text-white"
-                style={{ backgroundColor: worstStretch.risk_color }}
-              >
-                {worstStretch.risk_label} stretch
-              </span>
-              <span className="font-semibold text-slate-900">
-                {worstStretch.start_label === worstStretch.end_label
-                  ? worstStretch.start_label
-                  : `${worstStretch.start_label} → ${worstStretch.end_label}`}
-              </span>
-              <span className="text-slate-600 tabular-nums">
-                (MP {Math.round(worstStretch.start_mile)}–{Math.round(worstStretch.end_mile)} ·{" "}
-                {formatEtTimeOnly(worstStretch.start_eta_utc)}–
-                {formatEtTimeOnly(worstStretch.end_eta_utc)} ET)
-              </span>
-            </div>
-            {worstStretch.reasons.length > 0 && (
-              <p className="mt-0.5 text-xs text-slate-700">
-                {worstStretch.reasons.join(" · ")}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
       {!collapsed && (
-        <div className={expandedAll ? "overflow-x-auto" : "max-h-[340px] overflow-auto"}>
-          <table className="w-full border-collapse text-left">
+        <div
+          ref={tableScrollRef}
+          role="region"
+          aria-label="Checkpoint rows"
+          tabIndex={0}
+          className={`checkpoint-scroll ${expandedAll ? "overflow-x-auto" : "overflow-auto"}`}
+        >
+          <table className="dashboard-table checkpoint-table">
             <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
               <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
-                <th className="py-2 pl-4 pr-1.5 w-8">#</th>
-                <th className="py-2 px-1.5">
+                <th scope="col" className="py-2 pl-4 pr-1.5 w-8">#</th>
+                <th scope="col" className="py-2 px-1.5">
                   Checkpoint{" "}
-                  <span className="font-normal text-slate-600">
-                    (≈ every {intervalMiles} mi)
+                  <span className="checkpoint-heading-detail font-normal text-slate-600">
+                    (≈ {intervalMiles} mi)
                   </span>
                 </th>
-                <th className="py-2 px-1.5">ETA (ET)</th>
-                <th className="py-2 px-1.5 text-right">Rain (in/hr)</th>
-                <th className="py-2 px-1.5 text-right">Snow (in/hr)</th>
-                <th className="py-2 pl-1.5 pr-4 text-right">Wind (mph)</th>
+                <th scope="col" className="py-2 px-1.5">ETA (ET)</th>
+                <th scope="col" aria-label="Weather at truck ETA">Weather<span className="checkpoint-heading-detail"> at truck ETA</span></th>
+                <th scope="col" aria-label="Risk reason">Risk<span className="checkpoint-heading-detail"> reason</span></th>
+                <th scope="col">Data</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-[13px]">
@@ -233,16 +281,18 @@ export function CheckpointDetailPanel({
                 const elevated = isElevatedRisk(cp.risk_level);
                 const selected = selectedCheckpointIndex === cp.index;
 
-                let rowBg = "bg-white hover:bg-slate-50";
-                if (selected) {
-                  rowBg = "bg-blue-50/90 hover:bg-blue-50";
-                } else if (cp.risk_level === "no_travel") {
-                  rowBg = "bg-slate-100/90 hover:bg-slate-200/70";
-                } else if (cp.risk_level === "severe") {
-                  rowBg = "bg-red-50/75 hover:bg-red-50";
-                } else if (cp.risk_level === "high") {
-                  rowBg = "bg-purple-50/70 hover:bg-purple-50";
-                }
+                const hasSnow = (cp.snow_in_hr ?? 0) > 0;
+                const hasRain = (cp.rain_in_hr ?? 0) > 0;
+                const hasWind = (cp.wind_mph ?? 0) >= 25;
+                const WeatherIcon = hasSnow ? Snowflake : hasRain ? CloudRain : hasWind ? Wind : cp.temp_f !== null ? Thermometer : HelpCircle;
+                const weatherLabel = hasSnow ? "Snow" : hasRain ? "Rain" : hasWind ? "Windy" : cp.temp_f === null ? "Unknown" : "Temperature";
+                const weatherDetails = [
+                  cp.rain_in_hr !== null && `Rain ${cp.rain_in_hr.toFixed(2)} in/hr`,
+                  cp.snow_in_hr !== null && `Snow ${cp.snow_in_hr.toFixed(1)} in/hr`,
+                  cp.wind_mph !== null && `Wind ${cp.wind_dir} ${Math.round(cp.wind_mph)} mph`,
+                ].filter(Boolean).join(" · ");
+                const reasons = cp.reasons.filter((reason) => reason !== "Conditions within normal limits").join(" · ");
+                const riskReason = reasons || (cp.risk_level === "low" ? "—" : cp.risk_label);
 
                 return (
                   <tr
@@ -260,64 +310,18 @@ export function CheckpointDetailPanel({
                         onSelectCheckpoint(cp);
                       }
                     }}
-                    className={`cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${rowBg}`}
+                    aria-pressed={selected}
+                    className={`cursor-pointer hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1D5FD1] ${selected ? "bg-blue-50" : ""}`}
                   >
-                    <td className="py-2 pl-4 pr-1.5 align-middle">
-                      <div className="flex items-center gap-1.5 tabular-nums text-slate-600">
-                        <span className="inline-flex w-4 justify-center">
-                          {isFirst ? (
-                            <MapPin className="h-3.5 w-3.5 text-[#1D5FD1]" />
-                          ) : isLast ? (
-                            <Flag className="h-3.5 w-3.5 text-slate-800" />
-                          ) : cp.risk_level === "unknown" ? (
-                            <HelpCircle className="h-3.5 w-3.5 text-slate-400" />
-                          ) : cp.risk_level === "no_travel" ? (
-                            <OctagonAlert className="h-3.5 w-3.5 text-slate-700" />
-                          ) : elevated ? (
-                            <Snowflake
-                              className="h-3.5 w-3.5"
-                              style={{ color: cp.risk_color }}
-                            />
-                          ) : null}
-                        </span>
-                        <span className="font-medium text-slate-700">{cp.index}</span>
+                    <td className="text-center tabular-nums text-slate-600">{cp.index}</td>
+                    <td title={cp.label}>
+                      <div className="flex items-center gap-1.5 font-medium">
+                        {isFirst && <MapPin size={13} className="shrink-0 text-[#1D5FD1]" aria-hidden="true" />}
+                        {isLast && !isFirst && <Flag size={13} className="shrink-0 text-slate-600" aria-hidden="true" />}
+                        <span>{cp.label}</span>
                       </div>
                     </td>
-                    <td className="py-2 px-1.5 align-middle">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={
-                            isFirst || isLast || elevated
-                              ? "font-semibold text-slate-900"
-                              : "font-medium text-slate-800"
-                          }
-                        >
-                          {cp.label}
-                        </span>
-                        {elevated && (
-                          <span
-                            className="rounded px-1.5 py-0.5 text-[10.5px] font-bold text-white"
-                            style={{ backgroundColor: cp.risk_color }}
-                          >
-                            {cp.risk_label}
-                          </span>
-                        )}
-                        {cp.risk_level === "unknown" && (
-                          <span className="rounded bg-slate-200 px-1 py-0.5 text-[10.5px] font-semibold text-slate-700">
-                            Unknown
-                          </span>
-                        )}
-                        {cp.load_override_applied && (
-                          <span
-                            title="Elevated due to payload weight + wind load rule"
-                            className="rounded bg-amber-100 px-1 py-0.5 text-[10.5px] font-semibold text-amber-900"
-                          >
-                            Load rule
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-2 px-1.5 align-middle tabular-nums text-slate-700 whitespace-nowrap">
+                    <td className="checkpoint-eta py-2 px-1.5 align-middle tabular-nums text-slate-700">
                       <span className={isFirst || isLast ? "font-semibold text-slate-900" : ""}>
                         {formatEtCheckpointTime(
                           cp.eta_utc,
@@ -326,16 +330,18 @@ export function CheckpointDetailPanel({
                         )}
                       </span>
                     </td>
-                    <td className="py-2 px-1.5 text-right align-middle tabular-nums text-slate-800">
-                      {formatRainOrDash(cp.rain_in_hr, isFirst || isLast)}
+                    <td title={weatherDetails || undefined} className="whitespace-nowrap text-slate-700">
+                      <div className="checkpoint-weather flex items-center gap-1.5">
+                        <WeatherIcon size={14} className={hasSnow || hasRain ? "text-[#1D5FD1]" : "text-slate-500"} aria-hidden="true" />
+                        {cp.temp_f !== null && <span className="tabular-nums">{Math.round(cp.temp_f)}°F</span>}
+                        {(weatherLabel !== "Temperature" || cp.temp_f === null) && <span>{weatherLabel}</span>}
+                      </div>
                     </td>
-                    <td className="py-2 px-1.5 text-right align-middle tabular-nums text-slate-800">
-                      {formatSnowOrDash(cp.snow_in_hr, isFirst || isLast)}
+                    <td title={riskReason} className={elevated ? "font-semibold text-slate-900" : "text-slate-600"}>
+                      <span className="checkpoint-reason">{riskReason}</span>
                     </td>
-                    <td className="py-2 pl-1.5 pr-4 text-right align-middle font-medium tabular-nums text-slate-800 whitespace-nowrap">
-                      {cp.wind_mph !== null
-                        ? `${cp.wind_dir} ${Math.round(cp.wind_mph)}`
-                        : "Unknown"}
+                    <td>
+                      <span className="checkpoint-source">{mode === "demo" ? "Demo" : mode === "live" ? "Live" : "—"}</span>
                     </td>
                   </tr>
                 );
