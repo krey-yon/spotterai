@@ -192,7 +192,12 @@ export function RouteComparisonTable({
                           </span>
                           {route.summary.has_no_travel && (
                             <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                              No Travel {Math.round(route.summary.no_travel_miles)} mi
+                              No Travel (rule) {Math.round(route.summary.no_travel_miles)} mi
+                            </span>
+                          )}
+                          {route.summary.is_incomplete && (
+                            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                              Incomplete
                             </span>
                           )}
                         </div>

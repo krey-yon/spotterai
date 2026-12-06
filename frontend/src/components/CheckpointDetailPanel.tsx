@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronUp,
   Flag,
+  HelpCircle,
   MapPin,
   OctagonAlert,
   Snowflake,
@@ -64,6 +65,7 @@ export function CheckpointDetailPanel({
           </div>
           <p className="mt-1 truncate text-xs text-slate-600 tabular-nums">
             {originName} → {destinationName} &nbsp;·&nbsp;{" "}
+            {route.checkpoints.length} checkpoints &nbsp;·&nbsp;{" "}
             {Math.round(route.summary.severe_miles)} severe mi &nbsp;·&nbsp;{" "}
             {Math.round(route.summary.high_miles)} high mi &nbsp;·&nbsp;{" "}
             {formatDuration(route.duration_seconds)}
@@ -114,8 +116,17 @@ export function CheckpointDetailPanel({
                 return (
                   <tr
                     key={`${route.id}-cp-${cp.index}`}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Inspect checkpoint ${cp.index}: ${cp.label}`}
                     onClick={() => onSelectCheckpoint(cp)}
-                    className={`cursor-pointer transition-colors ${rowBg}`}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelectCheckpoint(cp);
+                      }
+                    }}
+                    className={`cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${rowBg}`}
                   >
                     <td className="py-2 pl-4 pr-1.5 align-middle">
                       <div className="flex items-center gap-1.5 tabular-nums text-slate-500">
@@ -124,6 +135,8 @@ export function CheckpointDetailPanel({
                             <MapPin className="h-3.5 w-3.5 text-[#1D5FD1]" />
                           ) : isLast ? (
                             <Flag className="h-3.5 w-3.5 text-slate-800" />
+                          ) : cp.risk_level === "unknown" ? (
+                            <HelpCircle className="h-3.5 w-3.5 text-slate-400" />
                           ) : cp.risk_level === "no_travel" ? (
                             <OctagonAlert className="h-3.5 w-3.5 text-slate-700" />
                           ) : elevated ? (
@@ -147,6 +160,11 @@ export function CheckpointDetailPanel({
                         >
                           {cp.label}
                         </span>
+                        {cp.risk_level === "unknown" && (
+                          <span className="rounded bg-slate-200 px-1 py-0.5 text-[10px] font-semibold text-slate-700">
+                            Unknown
+                          </span>
+                        )}
                         {cp.load_override_applied && (
                           <span
                             title="Elevated due to payload weight + wind load rule"
@@ -172,14 +190,16 @@ export function CheckpointDetailPanel({
                     </td>
                     <td className="py-2 px-2 text-right align-middle tabular-nums text-slate-800">
                       <span>{formatSnowOrDash(cp.snow_in_hr, isFirst || isLast)}</span>
-                      {cp.rain_in_hr >= 0.1 && (
+                      {cp.rain_in_hr !== null && cp.rain_in_hr >= 0.1 && (
                         <span className="ml-1 text-[10.5px] text-blue-600">
                           ({cp.rain_in_hr.toFixed(2)}r)
                         </span>
                       )}
                     </td>
                     <td className="py-2 pl-2 pr-4 text-right align-middle font-medium tabular-nums text-slate-800 whitespace-nowrap">
-                      {cp.wind_dir} {Math.round(cp.wind_mph)}
+                      {cp.wind_mph !== null
+                        ? `${cp.wind_dir} ${Math.round(cp.wind_mph)}`
+                        : "Unknown"}
                     </td>
                   </tr>
                 );

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import Any
 
+UNKNOWN_RISK_COLOR = "#94A3B8"
+
 
 class RiskLevel(IntEnum):
     LOW = 0
@@ -62,6 +64,17 @@ class CheckpointRiskEvaluation:
             "load_override_applied": self.load_override_applied,
             "reasons": self.reasons,
         }
+
+
+def unknown_checkpoint_risk(reason: str | None = None) -> dict[str, Any]:
+    return {
+        "risk_level": "unknown",
+        "risk_label": "Unknown",
+        "risk_score": None,
+        "risk_color": UNKNOWN_RISK_COLOR,
+        "load_override_applied": False,
+        "reasons": [reason or "Forecast unavailable for checkpoint ETA (Unknown, not Low)"],
+    }
 
 
 def classify_wind(wind_mph: float) -> RiskLevel:
@@ -194,24 +207,34 @@ def summarize_route_risk(
     spans = compute_voronoi_spans(distances, total_distance_miles)
 
     bucket_miles = {level: 0.0 for level in RiskLevel}
+    unknown_miles_raw = 0.0
+    known_miles_raw = 0.0
     weighted_sum = 0.0
     total_span = sum(spans)
     max_score = 0
 
     for cp, span in zip(checkpoints, spans, strict=True):
-        score = int(cp["risk_score"])
+        raw_score = cp.get("risk_score")
+        if raw_score is None or cp.get("risk_level") == "unknown":
+            unknown_miles_raw += span
+            continue
+        score = int(raw_score)
         level = RiskLevel(score)
         bucket_miles[level] += span
+        known_miles_raw += span
         weighted_sum += score * span
         if score > max_score:
             max_score = score
 
-    avg_risk = (weighted_sum / total_span) if total_span > 0 else 0.0
+    avg_risk = (weighted_sum / known_miles_raw) if known_miles_raw > 0 else 0.0
+    coverage = (known_miles_raw / total_span) if total_span > 0 else 0.0
+
     no_travel_miles = round(bucket_miles[RiskLevel.NO_TRAVEL], 1)
     severe_miles = round(bucket_miles[RiskLevel.SEVERE], 1)
     high_miles = round(bucket_miles[RiskLevel.HIGH], 1)
     moderate_miles = round(bucket_miles[RiskLevel.MODERATE], 1)
     low_miles = round(bucket_miles[RiskLevel.LOW], 1)
+    unknown_miles = round(unknown_miles_raw, 1)
 
     return {
         "no_travel_miles": no_travel_miles,
@@ -219,9 +242,12 @@ def summarize_route_risk(
         "high_miles": high_miles,
         "moderate_miles": moderate_miles,
         "low_miles": low_miles,
+        "unknown_miles": unknown_miles,
+        "coverage": round(coverage, 3),
+        "is_incomplete": unknown_miles_raw > 0.0,
         "average_risk": round(avg_risk, 3),
         "max_risk_score": max_score,
-        "max_risk_level": RiskLevel(max_score).slug,
+        "max_risk_level": RiskLevel(max_score).slug if known_miles_raw > 0 else "unknown",
         "has_no_travel": bucket_miles[RiskLevel.NO_TRAVEL] > 0.0,
         "duration_seconds": round(float(duration_seconds)),
     }
@@ -240,15 +266,19 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
     if not routes:
         return [], {
             "recommended_code": None,
+            "fastest_code": None,
             "severity_status": "unknown",
             "headline": "No routes available",
             "subheadline": "Adjust origin or destination and calculate again.",
         }
 
-    def sort_key(r: dict[str, Any]) -> tuple[float, float, float, float, float]:
+    def sort_key(r: dict[str, Any]) -> tuple[bool, bool, float, float, float, float, float, float]:
         s = r["summary"]
         return (
-            round(float(s["no_travel_miles"]), 2),
+            bool(s.get("has_no_travel", False)),
+            bool(s.get("is_incomplete", False)),
+            round(float(s.get("no_travel_miles", 0.0)), 2),
+            round(float(s.get("unknown_miles", 0.0)), 2),
             round(float(s["severe_miles"]), 2),
             round(float(s["high_miles"]), 2),
             round(float(s["average_risk"]), 4),
@@ -256,62 +286,102 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
         )
 
     ranked = sorted(routes, key=sort_key)
-    fastest = min(ranked, key=lambda r: float(r["summary"]["duration_seconds"]))
+    eligible = [
+        r
+        for r in ranked
+        if not r["summary"].get("has_no_travel", False) and not r["summary"].get("is_incomplete", False)
+    ]
+
+    fastest_pool = eligible if eligible else ranked
+    fastest = min(fastest_pool, key=lambda r: float(r["summary"]["duration_seconds"]))
     fastest_id = fastest["id"]
+
+    has_eligible = len(eligible) > 0
 
     for idx, route in enumerate(ranked):
         code = f"R{idx + 1}"
         route["code"] = code
-        route["is_recommended"] = idx == 0
+        route["is_recommended"] = has_eligible and idx == 0
         route["is_fastest"] = route["id"] == fastest_id
-        if idx == 0:
+
+        if has_eligible and idx == 0:
             route["role_title"] = "Recommended"
             route["role_subtitle"] = "Best safety tradeoff"
             route["badge_color"] = "#1D5FD1"
+        elif not has_eligible and idx == 0:
+            route["role_title"] = "Lowest Exposure"
+            route["role_subtitle"] = (
+                "Blocked by weather rule"
+                if route["summary"].get("has_no_travel")
+                else "Incomplete weather forecast"
+            )
+            route["badge_color"] = "#475569"
         elif route["id"] == fastest_id:
             route["role_title"] = "Fastest"
             route["role_subtitle"] = "Shortest time, higher risk"
             route["badge_color"] = "#7C3AED"
         else:
             route["role_title"] = "Alternate"
-            route["role_subtitle"] = (
-                "Lower weather, longer drive" if idx == 1 else "Alternate corridor"
-            )
+            if route["summary"].get("has_no_travel"):
+                route["role_subtitle"] = "Hits No-Travel rule"
+            elif route["summary"].get("is_incomplete"):
+                route["role_subtitle"] = "Incomplete weather coverage"
+            else:
+                route["role_subtitle"] = (
+                    "Lower weather, longer drive" if idx == 1 else "Alternate corridor"
+                )
             route["badge_color"] = "#16A34A" if idx == 1 else "#7C3AED"
 
-    rec = ranked[0]
-    rec_summary = rec["summary"]
+    lead = ranked[0]
+    lead_summary = lead["summary"]
     fast_summary = fastest["summary"]
 
-    rec_dur_str = _format_duration_compact(rec_summary["duration_seconds"])
+    lead_dur_str = _format_duration_compact(lead_summary["duration_seconds"])
     fast_dur_str = _format_duration_compact(fast_summary["duration_seconds"])
-    delta_min = max(0, round((rec_summary["duration_seconds"] - fast_summary["duration_seconds"]) / 60))
+    delta_min = max(
+        0, round((lead_summary["duration_seconds"] - fast_summary["duration_seconds"]) / 60)
+    )
 
-    if rec_summary["has_no_travel"]:
+    if not has_eligible:
         severity_status = "danger"
-        headline = f"No-travel hazard on all corridors ({rec_summary['no_travel_miles']:.0f} mi impassable on {rec['code']})"
-        subheadline = (
-            f"{rec['code']} minimizes closure exposure vs. alternatives "
-            f"({rec_summary['severe_miles']:.0f} severe mi, {rec_summary['high_miles']:.0f} high mi). Delay departure or lighten load."
-        )
-    elif rec["id"] == fastest_id:
+        if all(r["summary"].get("has_no_travel", False) for r in ranked):
+            headline = (
+                f"No eligible recommendation — all corridors hit No-Travel rule "
+                f"({lead_summary['no_travel_miles']:.0f} mi on {lead['code']})"
+            )
+            subheadline = (
+                "Weather/load thresholds exceed safe travel limits on every route. "
+                "Delay departure or adjust payload before dispatching."
+            )
+        else:
+            headline = "No confident recommendation — incomplete weather coverage"
+            subheadline = (
+                f"{lead['code']} has {lead_summary.get('unknown_miles', 0.0):.0f} unknown weather miles "
+                "outside the forecast horizon."
+            )
+        recommendation = {
+            "recommended_code": None,
+            "fastest_code": fastest["code"],
+            "severity_status": severity_status,
+            "headline": headline,
+            "subheadline": subheadline,
+            "delta_minutes": delta_min,
+        }
+        return ranked, recommendation
+
+    if lead["id"] == fastest_id:
         severity_status = "optimal"
-        headline = f"Fastest route is also safest ({rec_dur_str})"
+        headline = f"Fastest route is also safest ({lead_dur_str})"
         subheadline = (
-            f"{rec['code']} has {rec_summary['severe_miles']:.0f} severe mi and "
-            f"{rec_summary['high_miles']:.0f} high mi across {rec['distance_miles']:.0f} total miles."
+            f"{lead['code']} has {lead_summary['severe_miles']:.0f} severe mi and "
+            f"{lead_summary['high_miles']:.0f} high mi across {lead['distance_miles']:.0f} total miles."
         )
     else:
         severity_status = "recommended"
-        avoided_no_travel = max(
-            0.0, fast_summary["no_travel_miles"] - rec_summary["no_travel_miles"]
-        )
-        avoided_severe = max(0.0, fast_summary["severe_miles"] - rec_summary["severe_miles"])
-        avoided_high = max(0.0, fast_summary["high_miles"] - rec_summary["high_miles"])
+        avoided_severe = max(0.0, fast_summary["severe_miles"] - lead_summary["severe_miles"])
+        avoided_high = max(0.0, fast_summary["high_miles"] - lead_summary["high_miles"])
 
-        if avoided_no_travel > 0:
-            avoid_phrase = f"avoids {avoided_no_travel:.0f} no-travel miles"
-        elif avoided_severe > 0:
+        if avoided_severe > 0:
             avoid_phrase = f"avoids {avoided_severe:.0f} severe miles"
         elif avoided_high > 0:
             avoid_phrase = f"avoids {avoided_high:.0f} high-risk miles"
@@ -320,12 +390,12 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
 
         headline = f"{delta_min} min longer · {avoid_phrase}"
         subheadline = (
-            f"Recommended route vs. fastest ({rec_dur_str} vs. {fast_dur_str}), "
-            f"with {rec_summary['severe_miles']:.0f} severe miles."
+            f"Recommended route vs. fastest ({lead_dur_str} vs. {fast_dur_str}), "
+            f"with {lead_summary['severe_miles']:.0f} severe miles."
         )
 
     recommendation = {
-        "recommended_code": rec["code"],
+        "recommended_code": lead["code"],
         "fastest_code": fastest["code"],
         "severity_status": severity_status,
         "headline": headline,

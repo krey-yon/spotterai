@@ -182,4 +182,70 @@ def test_live_mode_end_to_end_mocked(client: APIClient) -> None:
     data = resp.json()
     assert data["mode"] == "live"
     assert len(data["routes"]) == 3
+    assert data["routes_requested"] == 3
+    assert data["routes_returned"] == 3
     assert len(data["heatmap_frames"]) == 49
+
+
+@respx.mock
+def test_honest_route_count_when_provider_returns_only_one_corridor(client: APIClient) -> None:
+    single_osrm = {
+        "code": "Ok",
+        "routes": [
+            {
+                "distance": 80467.0,
+                "duration": 3600.0,
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[-74.7429, 40.2171], [-75.0, 40.5], [-75.3, 40.8]],
+                },
+                "legs": [{"steps": [{"distance": 80467.0, "duration": 3600.0, "ref": "I-78", "name": "I-78"}]}],
+            }
+        ],
+    }
+    respx.get(url__startswith="https://router.project-osrm.org/route/v1/driving/").mock(
+        return_value=httpx.Response(200, json=single_osrm)
+    )
+
+    def weather_side_effect(request: httpx.Request) -> httpx.Response:
+        lats = request.url.params["latitude"].split(",")
+        lngs = request.url.params["longitude"].split(",")
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "latitude": float(lat),
+                    "longitude": float(lng),
+                    "hourly_units": {"wind_speed_10m": "mp/h", "rain": "inch", "snowfall": "inch"},
+                    "hourly": {
+                        "time": ["2026-12-08T11:00", "2026-12-08T12:00"],
+                        "wind_speed_10m": [12.0, 14.0],
+                        "wind_direction_10m": [270, 270],
+                        "rain": [0.0, 0.0],
+                        "snowfall": [0.0, 0.0],
+                        "temperature_2m": [34.0, 34.0],
+                    },
+                }
+                for lat, lng in zip(lats, lngs, strict=True)
+            ],
+        )
+
+    respx.get("https://api.open-meteo.com/v1/forecast").mock(side_effect=weather_side_effect)
+
+    resp = client.post(
+        "/api/routes/analyze/",
+        {
+            "origin": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+            "destination": {"name": "Allentown, PA", "lng": -75.3, "lat": 40.8},
+            "departure_time": "2026-12-08T11:00:00Z",
+            "load_weight_lbs": 42000,
+            "interval_miles": 25,
+            "mode": "live",
+        },
+        format="json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["routes_requested"] == 3
+    assert body["routes_returned"] == 1
+    assert len(body["routes"]) == 1

@@ -40,7 +40,8 @@ export function formatNumberWithCommas(val: number): string {
   return new Intl.NumberFormat("en-US").format(Math.round(val));
 }
 
-export function formatSnowOrDash(snowInHr: number, isEndpoint: boolean): string {
+export function formatSnowOrDash(snowInHr: number | null, isEndpoint: boolean): string {
+  if (snowInHr === null || snowInHr === undefined) return "?";
   if (isEndpoint && snowInHr < 0.05) return "—";
   if (snowInHr < 0.05) return "0.0";
   return snowInHr.toFixed(1);

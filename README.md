@@ -93,3 +93,24 @@ cd frontend
 - **Backend (Render)**: Deploy using `render.yaml` (`gunicorn config.wsgi:application`). Optionally set `ORS_API_KEY` or `MAPBOX_ACCESS_TOKEN` for commercial heavy-truck routing; without keys, free OSRM + Photon + Open-Meteo are used automatically.
 - **Frontend (Vercel)**: Import `frontend/` with build command `pnpm build`, output directory `dist`, and environment variable `VITE_API_BASE_URL=https://<your-backend-url>`. `frontend/vercel.json` handles SPA rewrites.
 - **Docker Compose**: Run `docker compose up --build` and visit `http://localhost:3000`.
+
+---
+
+## Decision Log & Assumptions
+
+- **Weather Units & ETA Matching**: Open-Meteo is requested with `wind_speed_unit=mph` and `precipitation_unit=inch`, and `weather.py` dynamically reads `hourly_units` (`cm`/`mm` → `in/hr`, `km/h`/`m/s` → `mph`) before scoring. Checkpoint ETAs use per-segment OSRM step durations when available (falling back to distance proportion) and match the closest hourly forecast within 90 minutes.
+- **Missing Weather Policy**: Missing or out-of-horizon forecast readings are marked `Unknown` (`unknown_miles`) rather than defaulting to `0.0` (Low). Incomplete routes are shown for inspection but excluded from recommendation eligibility.
+- **Threshold Boundaries & Load Weight**: Load overrides use strict greater-than (`> 30,000 lb` at `45–54 mph`, `> 40,000 lb` at `35–44 mph`). `load_weight_lbs` represents cargo payload used for wind-risk rules, not gross vehicle weight (GVW).
+- **Weather Rule vs. Road Closures**: `No Travel` indicates a weather/load threshold breach from the assignment rubric, not a verified live DOT road-closure feed.
+- **Lane Provenance**: The `Trenton, NJ → Buffalo, NY` and `Champaign, IL → Chicago, IL` preset lanes reflect publicly reported Road King Express shipments (a confirmed Spotter TMS customer) rather than verified Spotter internal shipment telemetry. The `Demo data` mode runs a deterministic synthetic winter-storm scenario through the exact production `geometry.py` and `risk.py` engine.
+
+---
+
+## Loom Walkthrough Outline (5–6 min)
+
+1. **0:00–0:30** — Open on the `Trenton, NJ → Buffalo, NY` winter storm replay; explain the trade-off banner and Demo vs. Live provenance.
+2. **0:30–1:30** — Compare `R1 Recommended` vs. `R3 Fastest`; click a checkpoint row/dot to inspect the exact triggered wind/snow/load rule in the popup.
+3. **1:30–2:15** — Scrub the `0–48h` Forecast slider & Play/Pause; highlight that the corridor heatmap updates at 60fps in memory while route scores remain locked to each checkpoint's truck ETA.
+4. **2:15–3:15** — Demonstrate payload threshold boundaries (`30,000 lb` vs. `42,000 lb` vs. `15,000 lb`) and `10 / 25 / 50 mi` checkpoint sampling updates.
+5. **3:15–5:30** — Switch to `Champaign, IL → Chicago, IL` (`Live API` with free OSRM + Open-Meteo), then walk through the boundary pytest suite and README decision log.
+

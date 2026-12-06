@@ -177,7 +177,15 @@ export function App() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start">
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start">
+          {/* On narrow screens, lead with the recommendation decision banner */}
+          <div className="lg:hidden">
+            <RecommendationBanner
+              recommendation={data?.recommendation}
+              loading={loading}
+            />
+          </div>
+
           {/* Left pane: Interactive Corridor Map & 0–48h Heatmap */}
           <RouteMap
             routes={data?.routes ?? []}
@@ -199,10 +207,12 @@ export function App() {
 
           {/* Right pane: Recommendation Banner + 3 Routes Table + Route Checkpoints */}
           <div className="flex flex-col gap-3.5">
-            <RecommendationBanner
-              recommendation={data?.recommendation}
-              loading={loading}
-            />
+            <div className="hidden lg:block">
+              <RecommendationBanner
+                recommendation={data?.recommendation}
+                loading={loading}
+              />
+            </div>
 
             <RouteComparisonTable
               routes={data?.routes ?? []}

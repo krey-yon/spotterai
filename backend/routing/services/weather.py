@@ -11,6 +11,7 @@ from django.core.cache import cache
 from routing.risk import RiskLevel, evaluate_checkpoint_risk
 
 COMPASS_DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+MAX_MATCH_GAP_SECONDS = 5400  # 90 minutes beyond forecast horizon -> Unknown
 
 
 class WeatherError(Exception):
@@ -63,19 +64,35 @@ def _normalize_open_meteo_entry(entry: dict[str, Any]) -> dict[str, Any]:
         dt = datetime.fromisoformat(t_str.replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=UTC)
-        w_raw = float(winds[i] or 0.0) if i < len(winds) else 0.0
-        r_raw = float(rains[i] or 0.0) if i < len(rains) else 0.0
-        s_raw = float(snows[i] or 0.0) if i < len(snows) else 0.0
+
+        w_raw = winds[i] if i < len(winds) else None
+        r_raw = rains[i] if i < len(rains) else None
+        s_raw = snows[i] if i < len(snows) else None
         wd = float(wind_dirs[i]) if i < len(wind_dirs) and wind_dirs[i] is not None else None
         temp = float(temps[i]) if i < len(temps) and temps[i] is not None else None
+
+        if w_raw is None or r_raw is None or s_raw is None:
+            normalized_hours.append(
+                {
+                    "time_utc": dt,
+                    "missing": True,
+                    "wind_mph": None,
+                    "wind_dir": "—",
+                    "rain_in_hr": None,
+                    "snow_in_hr": None,
+                    "temp_f": round(temp, 1) if temp is not None else None,
+                }
+            )
+            continue
 
         normalized_hours.append(
             {
                 "time_utc": dt,
-                "wind_mph": round(_convert_wind_to_mph(w_raw, wind_unit), 1),
+                "missing": False,
+                "wind_mph": round(_convert_wind_to_mph(float(w_raw), wind_unit), 1),
                 "wind_dir": degrees_to_compass(wd),
-                "rain_in_hr": round(_convert_precip_to_inches(r_raw, rain_unit), 2),
-                "snow_in_hr": round(_convert_precip_to_inches(s_raw, snow_unit), 2),
+                "rain_in_hr": round(_convert_precip_to_inches(float(r_raw), rain_unit), 2),
+                "snow_in_hr": round(_convert_precip_to_inches(float(s_raw), snow_unit), 2),
                 "temp_f": round(temp, 1) if temp is not None else None,
             }
         )
@@ -95,22 +112,35 @@ def fetch_batched_weather(
     if not points:
         return []
 
-    coord_key = "|".join(f"{pt[0]:.3f},{pt[1]:.3f}" for pt in points)
+    # Deduplicate rounded coordinates to cut Open-Meteo payload size across routes
+    unique_points: list[list[float]] = []
+    coord_to_uidx: dict[tuple[float, float], int] = {}
+    point_mapping: list[int] = []
+
+    for pt in points:
+        key = (round(float(pt[0]), 3), round(float(pt[1]), 3))
+        uidx = coord_to_uidx.get(key)
+        if uidx is None:
+            uidx = len(unique_points)
+            coord_to_uidx[key] = uidx
+            unique_points.append([key[0], key[1]])
+        point_mapping.append(uidx)
+
+    coord_key = "|".join(f"{pt[0]:.3f},{pt[1]:.3f}" for pt in unique_points)
     date_bucket = departure_utc.astimezone(UTC).strftime("%Y-%m-%dT%H")
     cache_key = "wx:" + hashlib.sha256(f"{date_bucket}:{coord_key}".encode()).hexdigest()[:24]
     cached = cache.get(cache_key)
-    if cached is not None:
-        return cached
+    if cached is not None and len(cached) == len(unique_points):
+        return [cached[idx] for idx in point_mapping]
 
-    # Open-Meteo supports up to ~100 coordinates per request cleanly; chunk by 80
-    all_series: list[dict[str, Any]] = []
+    unique_series: list[dict[str, Any]] = []
     start_date = departure_utc.astimezone(UTC).date()
     end_date = (departure_utc.astimezone(UTC) + timedelta(hours=horizon_hours)).date()
 
     try:
         with httpx.Client(timeout=18.0) as client:
-            for start_idx in range(0, len(points), 80):
-                chunk = points[start_idx : start_idx + 80]
+            for start_idx in range(0, len(unique_points), 80):
+                chunk = unique_points[start_idx : start_idx + 80]
                 lats = ",".join(f"{pt[1]:.4f}" for pt in chunk)
                 lngs = ",".join(f"{pt[0]:.4f}" for pt in chunk)
                 params = {
@@ -129,29 +159,40 @@ def fetch_batched_weather(
                 payload = resp.json()
                 entries = payload if isinstance(payload, list) else [payload]
                 for entry in entries:
-                    all_series.append(_normalize_open_meteo_entry(entry))
+                    unique_series.append(_normalize_open_meteo_entry(entry))
     except httpx.HTTPError as exc:
         raise WeatherError(f"Weather forecast service failed: {exc}") from exc
 
-    if len(all_series) != len(points):
+    if len(unique_series) != len(unique_points):
         raise WeatherError("Unexpected Open-Meteo coordinate count mismatch.")
 
-    cache.set(cache_key, all_series, timeout=600)
-    return all_series
+    cache.set(cache_key, unique_series, timeout=600)
+    return [unique_series[idx] for idx in point_mapping]
 
 
 def match_weather_at_eta(series: dict[str, Any], eta_utc: datetime) -> dict[str, Any]:
     hours = series.get("hours") or []
     if not hours:
         return {
-            "wind_mph": 0.0,
-            "wind_dir": "VAR",
-            "rain_in_hr": 0.0,
-            "snow_in_hr": 0.0,
+            "missing": True,
+            "wind_mph": None,
+            "wind_dir": "—",
+            "rain_in_hr": None,
+            "snow_in_hr": None,
             "temp_f": None,
         }
     target_ts = eta_utc.astimezone(UTC).timestamp()
     best = min(hours, key=lambda h: abs(h["time_utc"].timestamp() - target_ts))
+    gap = abs(best["time_utc"].timestamp() - target_ts)
+    if gap > MAX_MATCH_GAP_SECONDS or best.get("missing"):
+        return {
+            "missing": True,
+            "wind_mph": None,
+            "wind_dir": "—",
+            "rain_in_hr": None,
+            "snow_in_hr": None,
+            "temp_f": best.get("temp_f"),
+        }
     return best
 
 
@@ -165,16 +206,18 @@ def build_heatmap_frames(
     dep_utc = departure_utc.astimezone(UTC)
     for hour_offset in range(49):
         frame_dt = dep_utc + timedelta(hours=hour_offset)
-        frame_points: list[list[float | int]] = []
+        frame_points: list[list[float | int | None]] = []
         for pt, series in zip(corridor_points, weather_series, strict=True):
             wx = match_weather_at_eta(series, frame_dt)
+            if wx.get("missing"):
+                frame_points.append([round(pt[0], 4), round(pt[1], 4), 0.0, -1, 0.0, 0.0, 0.0])
+                continue
             risk = evaluate_checkpoint_risk(
                 wx["wind_mph"],
                 wx["rain_in_hr"],
                 wx["snow_in_hr"],
                 load_weight_lbs,
             )
-            # Normalized intensity [0.08..1.0] for smooth WebGL heatmap rendering
             precip_boost = min(0.2, wx["snow_in_hr"] * 0.06 + wx["rain_in_hr"] * 0.15)
             wind_boost = min(0.15, max(0.0, wx["wind_mph"] - 15.0) * 0.004)
             base_intensity = {

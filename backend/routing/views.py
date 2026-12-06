@@ -9,7 +9,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from .geometry import build_corridor_grid, build_route_segments, sample_route_checkpoints
-from .risk import evaluate_checkpoint_risk, rank_routes, summarize_route_risk
+from .risk import (
+    evaluate_checkpoint_risk,
+    rank_routes,
+    summarize_route_risk,
+    unknown_checkpoint_risk,
+)
 from .serializers import AnalyzeRoutesRequestSerializer
 from .services import (
     DirectionsError,
@@ -61,7 +66,6 @@ def _analyze_live_routes(
     all_geoms = [r["coords"] for r in raw_routes]
     corridor_points = build_corridor_grid(all_geoms, max_points=60)
 
-    # Sample checkpoints first so we can batch-query weather for all checkpoints + corridor grid
     route_checkpoints: list[list[dict[str, Any]]] = []
     checkpoint_coords: list[list[float]] = []
 
@@ -75,6 +79,7 @@ def _analyze_live_routes(
             dest_name=destination["name"],
             step_markers=r.get("step_markers"),
             reported_distance_miles=r["distance_miles"],
+            step_timings=r.get("step_timings"),
         )
         route_checkpoints.append(cps)
         for cp in cps:
@@ -91,22 +96,34 @@ def _analyze_live_routes(
             cp_offset += 1
             eta_dt = datetime.fromisoformat(cp["eta_utc"])
             wx = match_weather_at_eta(series, eta_dt)
-            risk = evaluate_checkpoint_risk(
-                wx["wind_mph"],
-                wx["rain_in_hr"],
-                wx["snow_in_hr"],
-                load_weight_lbs,
-            )
-            cp.update(
-                {
-                    "wind_mph": wx["wind_mph"],
-                    "wind_dir": wx["wind_dir"],
-                    "rain_in_hr": wx["rain_in_hr"],
-                    "snow_in_hr": wx["snow_in_hr"],
-                    "temp_f": wx["temp_f"],
-                }
-            )
-            cp.update(risk.to_dict())
+            if wx.get("missing"):
+                cp.update(
+                    {
+                        "wind_mph": None,
+                        "wind_dir": "—",
+                        "rain_in_hr": None,
+                        "snow_in_hr": None,
+                        "temp_f": wx.get("temp_f"),
+                    }
+                )
+                cp.update(unknown_checkpoint_risk())
+            else:
+                risk = evaluate_checkpoint_risk(
+                    wx["wind_mph"],
+                    wx["rain_in_hr"],
+                    wx["snow_in_hr"],
+                    load_weight_lbs,
+                )
+                cp.update(
+                    {
+                        "wind_mph": wx["wind_mph"],
+                        "wind_dir": wx["wind_dir"],
+                        "rain_in_hr": wx["rain_in_hr"],
+                        "snow_in_hr": wx["snow_in_hr"],
+                        "temp_f": wx["temp_f"],
+                    }
+                )
+                cp.update(risk.to_dict())
 
         summary = summarize_route_risk(cps, r["distance_miles"], r["duration_seconds"])
         segments_geojson = build_route_segments(r["coords"], cps)
@@ -130,6 +147,9 @@ def _analyze_live_routes(
 
     return {
         "mode": "live",
+        "rules_version": "spotter-v1",
+        "routes_requested": 3,
+        "routes_returned": len(ranked_routes),
         "origin": origin,
         "destination": destination,
         "departure_utc": departure_utc.isoformat(),
@@ -170,6 +190,9 @@ def analyze_routes_view(request: Request) -> Response:
             load_weight_lbs=load_weight_lbs,
             interval_miles=interval_miles,
         )
+        payload["rules_version"] = "spotter-v1"
+        payload["routes_requested"] = 3
+        payload["routes_returned"] = len(payload["routes"])
         return Response(payload, status=status.HTTP_200_OK)
 
     try:
@@ -181,7 +204,7 @@ def analyze_routes_view(request: Request) -> Response:
             interval_miles=interval_miles,
         )
         return Response(payload, status=status.HTTP_200_OK)
-    except (DirectionsError, WeatherError) as exc:
+    except (DirectionsError, WeatherError, ValueError) as exc:
         return Response(
             {
                 "error": str(exc),

@@ -10,6 +10,7 @@ from routing.risk import (
     evaluate_checkpoint_risk,
     rank_routes,
     summarize_route_risk,
+    unknown_checkpoint_risk,
 )
 
 
@@ -166,3 +167,57 @@ class TestVoronoiAndRanking:
         assert rec["recommended_code"] == "R1"
         assert rec["fastest_code"] == "R3"
         assert "avoids 10 severe miles" in rec["headline"]
+
+    def test_unknown_weather_not_counted_as_low_and_excluded_from_recommendation(self) -> None:
+        cps = [
+            {"distance_miles": 0.0, **evaluate_checkpoint_risk(10, 0, 0, 40000).to_dict()},
+            {"distance_miles": 25.0, **unknown_checkpoint_risk()},
+            {"distance_miles": 50.0, **evaluate_checkpoint_risk(10, 0, 0, 40000).to_dict()},
+        ]
+        summary = summarize_route_risk(cps, 50.0, 3600)
+        assert summary["unknown_miles"] == 25.0
+        assert summary["low_miles"] == 25.0
+        assert summary["is_incomplete"] is True
+        assert summary["coverage"] == 0.5
+
+        ranked, rec = rank_routes([{"id": "inc", "distance_miles": 50.0, "summary": summary}])
+        assert ranked[0]["is_recommended"] is False
+        assert rec["recommended_code"] is None
+        assert rec["severity_status"] == "danger"
+
+    def test_all_no_travel_routes_return_no_eligible_recommendation(self) -> None:
+        routes = [
+            {
+                "id": "blocked-1",
+                "distance_miles": 100.0,
+                "summary": {
+                    "no_travel_miles": 20.0,
+                    "severe_miles": 10.0,
+                    "high_miles": 0.0,
+                    "unknown_miles": 0.0,
+                    "is_incomplete": False,
+                    "average_risk": 1.4,
+                    "duration_seconds": 7200,
+                    "has_no_travel": True,
+                },
+            },
+            {
+                "id": "blocked-2",
+                "distance_miles": 110.0,
+                "summary": {
+                    "no_travel_miles": 45.0,
+                    "severe_miles": 0.0,
+                    "high_miles": 0.0,
+                    "unknown_miles": 0.0,
+                    "is_incomplete": False,
+                    "average_risk": 2.0,
+                    "duration_seconds": 6600,
+                    "has_no_travel": True,
+                },
+            },
+        ]
+        ranked, rec = rank_routes(routes)
+        assert all(not r["is_recommended"] for r in ranked)
+        assert rec["recommended_code"] is None
+        assert rec["severity_status"] == "danger"
+        assert ranked[0]["role_title"] == "Lowest Exposure"

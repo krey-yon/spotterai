@@ -201,7 +201,7 @@ describe("Route Weather UI components", () => {
     expect(onIntervalChange).toHaveBeenCalledWith(10);
   });
 
-  it("renders checkpoint details and triggers selection callback", () => {
+  it("renders checkpoint details and supports click and keyboard selection", () => {
     const onSelectCheckpoint = vi.fn();
     render(
       <CheckpointDetailPanel
@@ -214,8 +214,14 @@ describe("Route Weather UI components", () => {
       />,
     );
 
-    expect(screen.getByText(/I-81 \/ MP 194/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/I-81 \/ MP 194/i));
+    expect(screen.getByText(/2 checkpoints/i)).toBeInTheDocument();
+    const rowText = screen.getByText(/I-81 \/ MP 194/i);
+    fireEvent.click(rowText);
     expect(onSelectCheckpoint).toHaveBeenCalledWith(MOCK_ROUTES[0].checkpoints[1]);
+
+    const rowEl = rowText.closest("tr");
+    expect(rowEl).not.toBeNull();
+    fireEvent.keyDown(rowEl!, { key: "Enter" });
+    expect(onSelectCheckpoint).toHaveBeenCalledTimes(2);
   });
 });

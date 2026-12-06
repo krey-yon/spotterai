@@ -74,6 +74,7 @@ function buildCheckpointsGeoJson(routes: RouteOption[], selectedRouteId: string)
           rain_in_hr: cp.rain_in_hr,
           distance_miles: cp.distance_miles,
           load_override_applied: cp.load_override_applied,
+          reasons: JSON.stringify(cp.reasons ?? []),
         },
         geometry: {
           type: "Point",
@@ -91,15 +92,26 @@ function createPopupHtml(cp: {
   risk_color: string;
   eta_utc: string;
   distance_miles: number;
-  wind_mph: number;
+  wind_mph: number | null;
   wind_dir: string;
-  snow_in_hr: number;
-  rain_in_hr: number;
+  snow_in_hr: number | null;
+  rain_in_hr: number | null;
   load_override_applied?: boolean;
+  reasons?: string[];
 }) {
+  const snowText = cp.snow_in_hr !== null ? `${cp.snow_in_hr.toFixed(1)} in/hr` : "Unknown";
+  const windText =
+    cp.wind_mph !== null ? `${cp.wind_dir} ${Math.round(cp.wind_mph)} mph` : "Unknown";
+  const reasonsHtml =
+    cp.reasons && cp.reasons.length > 0
+      ? `<div style="margin-top:6px;padding:4px 7px;border-radius:6px;background:${
+          cp.load_override_applied ? "#FEF3C7" : "#F1F5F9"
+        };color:${cp.load_override_applied ? "#92400E" : "#334155"};font-size:11px;font-weight:500;">${cp.reasons.join(" · ")}</div>`
+      : "";
+
   return `
-    <div style="min-width:195px;font-size:12px;line-height:1.4;color:#0f172a;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+    <div style="min-width:215px;max-width:270px;font-size:12px;line-height:1.4;color:#0f172a;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-right:18px;">
         <strong style="font-size:12.5px;">${cp.label}</strong>
         <span style="background:${cp.risk_color};color:#fff;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;">${cp.risk_label}</span>
       </div>
@@ -107,19 +119,15 @@ function createPopupHtml(cp: {
         ETA: <strong>${formatEtMonthDayTime(cp.eta_utc)} ET</strong> · ${cp.distance_miles.toFixed(0)} mi
       </div>
       <div style="display:flex;gap:10px;font-variant-numeric:tabular-nums;">
-        <span>Snow: <strong>${cp.snow_in_hr.toFixed(1)}</strong> in/hr</span>
-        <span>Wind: <strong>${cp.wind_dir} ${Math.round(cp.wind_mph)}</strong> mph</span>
+        <span>Snow: <strong>${snowText}</strong></span>
+        <span>Wind: <strong>${windText}</strong></span>
       </div>
       ${
-        cp.rain_in_hr >= 0.05
+        cp.rain_in_hr !== null && cp.rain_in_hr >= 0.05
           ? `<div style="margin-top:2px;">Rain: <strong>${cp.rain_in_hr.toFixed(2)}</strong> in/hr</div>`
           : ""
       }
-      ${
-        cp.load_override_applied
-          ? `<div style="margin-top:4px;color:#b45309;font-weight:600;font-size:11px;">Load-weight rule elevated risk</div>`
-          : ""
-      }
+      ${reasonsHtml}
     </div>
   `;
 }
@@ -323,6 +331,13 @@ export function RouteMap({
           callbacksRef.current.onSelectCheckpoint(cp);
         }
 
+        let parsedReasons: string[] = [];
+        try {
+          parsedReasons = JSON.parse(String(props.reasons ?? "[]")) as string[];
+        } catch {
+          parsedReasons = [];
+        }
+
         popupRef.current?.remove();
         popupRef.current = new maplibregl.Popup({ offset: 12 })
           .setLngLat(coords)
@@ -333,11 +348,12 @@ export function RouteMap({
               risk_color: String(props.risk_color ?? "#3B6EF6"),
               eta_utc: String(props.eta_utc ?? ""),
               distance_miles: Number(props.distance_miles ?? 0),
-              wind_mph: Number(props.wind_mph ?? 0),
+              wind_mph: props.wind_mph === null || props.wind_mph === undefined ? null : Number(props.wind_mph),
               wind_dir: String(props.wind_dir ?? "W"),
-              snow_in_hr: Number(props.snow_in_hr ?? 0),
-              rain_in_hr: Number(props.rain_in_hr ?? 0),
+              snow_in_hr: props.snow_in_hr === null || props.snow_in_hr === undefined ? null : Number(props.snow_in_hr),
+              rain_in_hr: props.rain_in_hr === null || props.rain_in_hr === undefined ? null : Number(props.rain_in_hr),
               load_override_applied: Boolean(props.load_override_applied),
+              reasons: parsedReasons,
             }),
           )
           .addTo(map);
@@ -561,6 +577,13 @@ export function RouteMap({
             );
           })}
         </select>
+
+        <span
+          title="Forecast slider updates the weather overlay only; route risk scores stay locked to each checkpoint's truck ETA."
+          className="hidden sm:inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-[10.5px] font-medium text-slate-600"
+        >
+          Scores @ truck ETA
+        </span>
       </div>
 
       {/* Left floating zoom controls */}

@@ -16,12 +16,15 @@ class DirectionsError(Exception):
     pass
 
 
-def _extract_osrm_step_markers(route: dict[str, Any]) -> list[tuple[float, str]]:
+def _extract_osrm_steps(route: dict[str, Any]) -> tuple[list[tuple[float, str]], list[tuple[float, float]]]:
     markers: list[tuple[float, str]] = []
+    timings: list[tuple[float, float]] = [(0.0, 0.0)]
     cum_miles = 0.0
+    cum_sec = 0.0
     for leg in route.get("legs", []):
         for step in leg.get("steps", []):
             dist_mi = float(step.get("distance", 0.0)) * METERS_TO_MILES
+            dur_s = float(step.get("duration", 0.0))
             ref = str(step.get("ref") or "").strip()
             name = str(step.get("name") or "").strip()
             label = ""
@@ -34,14 +37,10 @@ def _extract_osrm_step_markers(route: dict[str, Any]) -> list[tuple[float, str]]
             if label and dist_mi >= 0.5:
                 markers.append((round(cum_miles + dist_mi / 2.0, 1), label[:48]))
             cum_miles += dist_mi
-    return markers
-
-
-def _route_signature(coords: list[list[float]]) -> tuple[float, float]:
-    if not coords:
-        return (0.0, 0.0)
-    mid = coords[len(coords) // 2]
-    return (round(mid[0], 2), round(mid[1], 2))
+            cum_sec += dur_s
+            if dist_mi > 0 or dur_s > 0:
+                timings.append((cum_miles, cum_sec))
+    return markers, timings
 
 
 def _is_distinct_route(candidate: dict[str, Any], existing: list[dict[str, Any]]) -> bool:
@@ -87,13 +86,17 @@ def _fetch_osrm_single(
         dist_miles = float(raw.get("distance", 0.0)) * METERS_TO_MILES
         if dist_miles <= 0:
             dist_miles = cumulative_distances_miles(coords)[-1]
+        if dist_miles <= 0.05:
+            continue
         duration_sec = float(raw.get("duration", 0.0))
+        markers, timings = _extract_osrm_steps(raw)
         parsed.append(
             {
                 "coords": coords,
                 "distance_miles": round(dist_miles, 1),
                 "duration_seconds": round(duration_sec),
-                "step_markers": _extract_osrm_step_markers(raw),
+                "step_markers": markers,
+                "step_timings": timings,
             }
         )
     return parsed
@@ -117,6 +120,8 @@ def _fetch_ors_routes(client: httpx.Client, origin: list[float], dest: list[floa
         if len(coords) < 2:
             continue
         dist_miles = float(summary.get("distance", 0.0)) * METERS_TO_MILES
+        if dist_miles <= 0.05:
+            continue
         duration_sec = float(summary.get("duration", 0.0))
         parsed.append(
             {
@@ -124,6 +129,7 @@ def _fetch_ors_routes(client: httpx.Client, origin: list[float], dest: list[floa
                 "distance_miles": round(dist_miles, 1),
                 "duration_seconds": round(duration_sec),
                 "step_markers": [],
+                "step_timings": [],
             }
         )
     return parsed
@@ -150,13 +156,17 @@ def _fetch_mapbox_routes(client: httpx.Client, origin: list[float], dest: list[f
         if len(coords) < 2:
             continue
         dist_miles = float(raw.get("distance", 0.0)) * METERS_TO_MILES
+        if dist_miles <= 0.05:
+            continue
         duration_sec = float(raw.get("duration", 0.0))
+        markers, timings = _extract_osrm_steps(raw)
         parsed.append(
             {
                 "coords": coords,
                 "distance_miles": round(dist_miles, 1),
                 "duration_seconds": round(duration_sec),
-                "step_markers": _extract_osrm_step_markers(raw),
+                "step_markers": markers,
+                "step_timings": timings,
             }
         )
     return parsed
@@ -191,7 +201,7 @@ def fetch_three_routes(origin: dict[str, Any], dest: dict[str, Any]) -> list[dic
             if not routes:
                 routes = _fetch_osrm_single(client, [o_pt, d_pt], alternatives=True)
 
-            # Guarantee 3 routes by probing offset via-waypoints if provider returned < 3
+            # Probe perpendicular via-waypoints if provider returned fewer than 3 distinct roads
             if routes and len(routes) < 3:
                 for via in compute_via_waypoints(o_pt, d_pt):
                     if len(routes) >= 3:
@@ -212,22 +222,16 @@ def fetch_three_routes(origin: dict[str, Any], dest: dict[str, Any]) -> list[dic
     if not routes:
         raise DirectionsError("No drivable routes returned by routing provider.")
 
-    # Ensure exactly up to 3 routes, each with stable id
-    final_routes = routes[:3]
-    while len(final_routes) < 3:
-        # Duplicate with slight deterministic identifier only if road network has fewer than 3 corridors
-        base = final_routes[0]
-        final_routes.append(
-            {
-                "coords": base["coords"],
-                "distance_miles": base["distance_miles"],
-                "duration_seconds": base["duration_seconds"],
-                "step_markers": base["step_markers"],
-            }
-        )
+    # Return honest distinct route count (up to 3) — never invent duplicate clones
+    deduped: list[dict[str, Any]] = []
+    for candidate in routes:
+        if len(deduped) == 0 or _is_distinct_route(candidate, deduped):
+            deduped.append(candidate)
+        if len(deduped) >= 3:
+            break
 
-    for idx, route in enumerate(final_routes):
+    for idx, route in enumerate(deduped):
         route["id"] = f"route-{idx + 1}"
 
-    cache.set(cache_key, final_routes, timeout=1800)
-    return final_routes
+    cache.set(cache_key, deduped, timeout=1800)
+    return deduped

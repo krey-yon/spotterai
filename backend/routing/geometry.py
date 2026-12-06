@@ -46,7 +46,6 @@ def interpolate_point_at_distance(
     if target_miles >= total:
         return [coords[-1][0], coords[-1][1]]
 
-    # Binary search segment
     lo, hi = 0, len(cum_distances) - 1
     while lo < hi - 1:
         mid = (lo + hi) // 2
@@ -64,6 +63,40 @@ def interpolate_point_at_distance(
     lng = coords[lo][0] + t * (coords[hi][0] - coords[lo][0])
     lat = coords[lo][1] + t * (coords[hi][1] - coords[lo][1])
     return [round(lng, 5), round(lat, 5)]
+
+
+def _interpolate_elapsed_seconds(
+    dist_mi: float,
+    display_total: float,
+    total_duration_seconds: float,
+    step_timings: list[tuple[float, float]] | None,
+) -> int:
+    if dist_mi <= 0.0 or display_total <= 0.0:
+        return 0
+    if dist_mi >= display_total:
+        return round(total_duration_seconds)
+
+    if step_timings and len(step_timings) >= 2:
+        step_total_dist = step_timings[-1][0]
+        step_total_sec = step_timings[-1][1]
+        if step_total_dist > 0 and step_total_sec > 0:
+            scaled_dist = dist_mi * (step_total_dist / display_total)
+            lo, hi = 0, len(step_timings) - 1
+            while lo < hi - 1:
+                mid = (lo + hi) // 2
+                if step_timings[mid][0] <= scaled_dist:
+                    lo = mid
+                else:
+                    hi = mid
+            d0, s0 = step_timings[lo]
+            d1, s1 = step_timings[hi]
+            seg_d = d1 - d0
+            frac = (scaled_dist - d0) / seg_d if seg_d > 1e-9 else 0.0
+            raw_sec = s0 + frac * (s1 - s0)
+            return round(raw_sec * (total_duration_seconds / step_total_sec))
+
+    fraction = min(1.0, max(0.0, dist_mi / display_total))
+    return round(total_duration_seconds * fraction)
 
 
 def _lookup_step_label(
@@ -100,25 +133,21 @@ def sample_route_checkpoints(
     dest_name: str = "Destination",
     step_markers: list[tuple[float, str]] | None = None,
     reported_distance_miles: float | None = None,
+    step_timings: list[tuple[float, float]] | None = None,
 ) -> list[dict[str, Any]]:
-    if not coords:
-        return []
+    if len(coords) < 2:
+        raise ValueError("Route geometry has zero length.")
+
     cum = cumulative_distances_miles(coords)
     geom_total = cum[-1]
-    display_total = reported_distance_miles if reported_distance_miles and reported_distance_miles > 0 else geom_total
+    if geom_total <= 0.05:
+        raise ValueError("Route geometry has zero length.")
 
-    if geom_total <= 0.1:
-        return [
-            {
-                "index": 1,
-                "label": f"{origin_name} (Start)",
-                "lng": round(coords[0][0], 5),
-                "lat": round(coords[0][1], 5),
-                "distance_miles": 0.0,
-                "eta_utc": departure_dt.isoformat(),
-                "elapsed_seconds": 0,
-            }
-        ]
+    display_total = (
+        reported_distance_miles
+        if reported_distance_miles and reported_distance_miles > 0
+        else geom_total
+    )
 
     sample_distances: list[float] = [0.0]
     step = float(max(1, interval_miles))
@@ -135,8 +164,9 @@ def sample_route_checkpoints(
     for i, dist_mi in enumerate(sample_distances):
         geom_dist = dist_mi * scale
         lng, lat = interpolate_point_at_distance(coords, cum, geom_dist)
-        fraction = min(1.0, max(0.0, dist_mi / display_total)) if display_total > 0 else 0.0
-        elapsed_sec = round(total_duration_seconds * fraction)
+        elapsed_sec = _interpolate_elapsed_seconds(
+            dist_mi, display_total, total_duration_seconds, step_timings
+        )
         eta_dt = departure_dt + timedelta(seconds=elapsed_sec)
         label = _lookup_step_label(
             dist_mi,
@@ -188,7 +218,6 @@ def build_route_segments(
     max_cp_dist = max(float(cp["distance_miles"]) for cp in checkpoints) or geom_total
     scale = geom_total / max_cp_dist if max_cp_dist > 0 else 1.0
 
-    # Cut polyline at midpoints between consecutive checkpoints
     cut_distances: list[float] = [0.0]
     for i in range(len(checkpoints) - 1):
         mid_mi = (checkpoints[i]["distance_miles"] + checkpoints[i + 1]["distance_miles"]) / 2.0
@@ -238,7 +267,6 @@ def build_corridor_grid(
     min_lat = min(pt[1] for pt in all_pts) - 0.45
     max_lat = max(pt[1] for pt in all_pts) + 0.45
 
-    # Subsample route points for fast distance checks
     sampled_route_pts: list[list[float]] = []
     for geom in route_geometries:
         step = max(1, len(geom) // 45)
@@ -261,7 +289,6 @@ def build_corridor_grid(
     candidates.sort(key=lambda item: item[0])
     grid = [pt for _, pt in candidates[:max_points]]
     if len(grid) < 12:
-        # Fallback: include sparse route points
         for pt in sampled_route_pts[: max_points - len(grid)]:
             grid.append([round(pt[0], 4), round(pt[1], 4)])
     return grid[:max_points]

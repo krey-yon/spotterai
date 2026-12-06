@@ -89,3 +89,39 @@ def test_fetch_batched_weather_and_unit_conversion() -> None:
     assert frames[-1]["hour_offset"] == 48
     # At 40 mph + 42,000 lb -> load override elevates to Severe (score 3)
     assert frames[0]["points"][0][3] == 3
+
+
+@respx.mock
+def test_deduplicates_identical_coordinates_and_flags_missing_horizon() -> None:
+    dep = datetime(2026, 12, 8, 11, 0, tzinfo=UTC)
+    route = respx.get("https://api.open-meteo.com/v1/forecast").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    "latitude": 40.22,
+                    "longitude": -74.74,
+                    "hourly_units": {"wind_speed_10m": "mp/h", "rain": "inch", "snowfall": "inch"},
+                    "hourly": {
+                        "time": ["2026-12-08T11:00"],
+                        "wind_speed_10m": [20.0],
+                        "wind_direction_10m": [270],
+                        "rain": [0.0],
+                        "snowfall": [0.0],
+                        "temperature_2m": [32.0],
+                    },
+                }
+            ],
+        )
+    )
+
+    # Pass duplicate coordinates -> only 1 coordinate requested upstream
+    series = fetch_batched_weather([[-74.7401, 40.2201], [-74.7402, 40.2202]], dep)
+    assert len(series) == 2
+    assert len(route.calls) == 1
+    assert "," not in route.calls[0].request.url.params["latitude"]
+
+    # Query 5 hours outside horizon -> marked missing (Unknown, not Low)
+    wx_far = match_weather_at_eta(series[0], datetime(2026, 12, 8, 16, 0, tzinfo=UTC))
+    assert wx_far["missing"] is True
+    assert wx_far["wind_mph"] is None

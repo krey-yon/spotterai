@@ -1,4 +1,4 @@
-export type RiskSlug = "low" | "moderate" | "high" | "severe" | "no_travel";
+export type RiskSlug = "low" | "moderate" | "high" | "severe" | "no_travel" | "unknown";
 export type CheckpointInterval = 10 | 25 | 50;
 export type DataMode = "demo" | "live";
 
@@ -24,14 +24,14 @@ export interface Checkpoint {
   distance_miles: number;
   eta_utc: string;
   elapsed_seconds: number;
-  wind_mph: number;
+  wind_mph: number | null;
   wind_dir: string;
-  rain_in_hr: number;
-  snow_in_hr: number;
+  rain_in_hr: number | null;
+  snow_in_hr: number | null;
   temp_f: number | null;
   risk_level: RiskSlug;
   risk_label: string;
-  risk_score: number;
+  risk_score: number | null;
   risk_color: string;
   load_override_applied: boolean;
   reasons: string[];
@@ -43,6 +43,9 @@ export interface RouteSummary {
   high_miles: number;
   moderate_miles: number;
   low_miles: number;
+  unknown_miles?: number;
+  coverage?: number;
+  is_incomplete?: boolean;
   average_risk: number;
   max_risk_score: number;
   max_risk_level: RiskSlug;
@@ -106,6 +109,9 @@ export interface HeatmapFrame {
 
 export interface AnalyzeRoutesResponse {
   mode: DataMode;
+  rules_version?: string;
+  routes_requested?: number;
+  routes_returned?: number;
   origin: LocationValue & { lng: number; lat: number };
   destination: LocationValue & { lng: number; lat: number };
   departure_utc: string;

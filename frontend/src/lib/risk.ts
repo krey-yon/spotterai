@@ -33,7 +33,7 @@ export const RISK_LEGEND_ITEMS: Array<{
   {
     slug: "no_travel",
     label: "No travel",
-    description: "impassable or closed",
+    description: "weather/load rule limit",
     color: "#475569",
   },
 ];
@@ -50,6 +50,8 @@ export function getRiskColor(slug: RiskSlug): string {
       return "#C93B3B";
     case "no_travel":
       return "#475569";
+    case "unknown":
+      return "#94A3B8";
   }
 }
 

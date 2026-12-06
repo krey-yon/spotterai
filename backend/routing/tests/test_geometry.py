@@ -1,4 +1,7 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from routing.geometry import (
     build_corridor_grid,
@@ -60,3 +63,40 @@ def test_build_corridor_grid_capped() -> None:
     ]
     grid = build_corridor_grid(geoms, max_points=40)
     assert 12 <= len(grid) <= 40
+
+
+def test_zero_length_route_rejected() -> None:
+    dep = datetime(2026, 12, 8, 11, 0, tzinfo=UTC)
+    with pytest.raises(ValueError, match="zero length"):
+        sample_route_checkpoints([[-74.74, 40.21], [-74.74, 40.21]], 0, 25, dep)
+
+
+def test_per_segment_step_timings_non_linear_eta() -> None:
+    coords = [[-74.7429, 40.2171], [-76.0, 41.2], [-78.8784, 42.8864]]
+    dep = datetime(2026, 12, 8, 11, 0, tzinfo=UTC)
+    # Slow first 50 mi (3600s), fast next 50 mi (1800s) -> total 5400s
+    step_timings = [(0.0, 0.0), (50.0, 3600.0), (100.0, 5400.0)]
+    cps = sample_route_checkpoints(
+        coords,
+        total_duration_seconds=5400,
+        interval_miles=50,
+        departure_dt=dep,
+        reported_distance_miles=100.0,
+        step_timings=step_timings,
+    )
+    assert len(cps) == 3
+    assert cps[1]["elapsed_seconds"] == 3600
+    assert cps[2]["elapsed_seconds"] == 5400
+
+
+def test_dst_fallback_night_keeps_monotonic_utc_etas() -> None:
+    # Nov 1, 2026 00:30 EDT (04:30 UTC) crosses fall-back 02:00 -> 01:00 EST
+    dep_et = datetime(2026, 11, 1, 0, 30, tzinfo=ZoneInfo("America/New_York"))
+    dep_utc = dep_et.astimezone(UTC)
+    coords = [[-74.7429, 40.2171], [-76.5, 41.5], [-78.8784, 42.8864]]
+    cps = sample_route_checkpoints(
+        coords, total_duration_seconds=10800, interval_miles=50, departure_dt=dep_utc, reported_distance_miles=200.0
+    )
+    etas = [datetime.fromisoformat(cp["eta_utc"]) for cp in cps]
+    assert etas == sorted(etas)
+    assert etas[-1] - etas[0] == timedelta(seconds=10800)
