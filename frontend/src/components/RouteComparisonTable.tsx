@@ -111,6 +111,18 @@ export function RouteComparisonTable({
           <span className="hidden sm:inline text-xs text-slate-600">
             Est. from {intervalMiles}-mi samples
           </span>
+          {sortCol !== "recommended" && (
+            <button
+              type="button"
+              onClick={() => {
+                setSortCol("recommended");
+                setSortDir("asc");
+              }}
+              className="rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-[#1D5FD1] hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            >
+              Reset
+            </button>
+          )}
           <button
             type="button"
             title="View 4-tier route ranking priority rules"
@@ -166,7 +178,9 @@ export function RouteComparisonTable({
                 <button
                   type="button"
                   onClick={() => toggleSort("severe")}
-                  className="inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline"
+                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
+                    sortCol === "severe" ? "font-bold text-[#1D5FD1]" : ""
+                  }`}
                 >
                   <span>Severe mi</span>
                   <SortIcon col="severe" />
@@ -176,7 +190,9 @@ export function RouteComparisonTable({
                 <button
                   type="button"
                   onClick={() => toggleSort("high")}
-                  className="inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline"
+                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
+                    sortCol === "high" ? "font-bold text-[#1D5FD1]" : ""
+                  }`}
                 >
                   <span>High mi</span>
                   <SortIcon col="high" />
@@ -187,7 +203,9 @@ export function RouteComparisonTable({
                   type="button"
                   onClick={() => toggleSort("avg_risk")}
                   title="Distance-weighted average risk score (0.00 = Low, 4.00 = No Travel)"
-                  className="inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline"
+                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
+                    sortCol === "avg_risk" ? "font-bold text-[#1D5FD1]" : ""
+                  }`}
                 >
                   <span>Avg risk</span>
                   <SortIcon col="avg_risk" />
@@ -197,7 +215,9 @@ export function RouteComparisonTable({
                 <button
                   type="button"
                   onClick={() => toggleSort("duration")}
-                  className="inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline"
+                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
+                    sortCol === "duration" ? "font-bold text-[#1D5FD1]" : ""
+                  }`}
                 >
                   <span>ETA (duration)</span>
                   <SortIcon col="duration" />
@@ -248,6 +268,11 @@ export function RouteComparisonTable({
                           <span className="font-bold text-slate-900">
                             {route.role_title}
                           </span>
+                          {selected && !route.is_recommended && (
+                            <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1D5FD1]">
+                              Viewing
+                            </span>
+                          )}
                           {loadRuleCount > 0 && (
                             <span
                               title={`${loadRuleCount} checkpoint(s) elevated by payload wind rule`}

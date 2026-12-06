@@ -28,6 +28,33 @@ export function formatEtTimeOnly(isoUtc: string): string {
   }).format(date);
 }
 
+export function formatEtDayKey(isoUtc: string): string {
+  const date = new Date(isoUtc);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: ET_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function formatEtCheckpointTime(
+  etaUtc: string,
+  departureUtc?: string,
+  isFirst = false,
+): string {
+  if (isFirst) return formatEtMonthDayTime(etaUtc);
+  if (departureUtc) {
+    const depDay = formatEtDayKey(departureUtc);
+    const etaDay = formatEtDayKey(etaUtc);
+    if (depDay && etaDay && depDay !== etaDay) {
+      return formatEtMonthDayTime(etaUtc);
+    }
+  }
+  return formatEtTimeOnly(etaUtc);
+}
+
 export function formatDuration(seconds: number): string {
   const totalMins = Math.max(1, Math.round(seconds / 60));
   const hours = Math.floor(totalMins / 60);

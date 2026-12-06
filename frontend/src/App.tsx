@@ -54,7 +54,8 @@ export function App() {
     mode: "demo",
   };
 
-  const { data, loading, error, runAnalysis } = useRouteAnalysis(initialPayload);
+  const { data, loading, error, fetchedAtUtc, runAnalysis } =
+    useRouteAnalysis(initialPayload);
   const { hourOffset, isPlaying, togglePlay, selectHour } = useForecastPlayer(6, 48);
 
   useEffect(() => {
@@ -147,6 +148,35 @@ export function App() {
         new Date(departureUtc).getTime() !== new Date(data.departure_utc).getTime()),
   );
 
+  const inspectTargetRoute =
+    data?.routes.find(
+      (r) => r.is_fastest && !r.is_recommended && r.summary.worst_stretch,
+    ) ??
+    data?.routes.find(
+      (r) => !r.is_recommended && r.summary.worst_stretch,
+    ) ??
+    data?.routes.find((r) => r.summary.worst_stretch) ??
+    null;
+
+  const inspectTarget =
+    inspectTargetRoute && inspectTargetRoute.summary.worst_stretch
+      ? {
+          routeCode: inspectTargetRoute.code,
+          label: inspectTargetRoute.summary.worst_stretch.start_label,
+        }
+      : null;
+
+  const handleInspectWorstFromBanner = () => {
+    if (!inspectTargetRoute?.summary.worst_stretch) return;
+    const targetCp = inspectTargetRoute.checkpoints.find(
+      (c) => c.index === inspectTargetRoute.summary.worst_stretch?.checkpoint_index,
+    );
+    setSelectedRouteId(inspectTargetRoute.id);
+    if (targetCp) {
+      setSelectedCheckpoint(targetCp);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F3F6FA] text-slate-900">
       <TopBar
@@ -215,6 +245,10 @@ export function App() {
           <div className="lg:hidden">
             <RecommendationBanner
               recommendation={data?.recommendation}
+              mode={data?.mode ?? mode}
+              fetchedAtUtc={fetchedAtUtc}
+              inspectTarget={inspectTarget}
+              onInspectWorst={handleInspectWorstFromBanner}
               loading={loading}
             />
           </div>
@@ -245,6 +279,10 @@ export function App() {
             <div className="hidden lg:block">
               <RecommendationBanner
                 recommendation={data?.recommendation}
+                mode={data?.mode ?? mode}
+                fetchedAtUtc={fetchedAtUtc}
+                inspectTarget={inspectTarget}
+                onInspectWorst={handleInspectWorstFromBanner}
                 loading={loading}
               />
             </div>
@@ -269,6 +307,7 @@ export function App() {
               route={activeRoute}
               originName={displayOrigin}
               destinationName={displayDest}
+              departureUtc={data?.departure_utc ?? departureUtc}
               intervalMiles={intervalMiles}
               selectedCheckpointIndex={selectedCheckpoint?.index ?? null}
               onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}

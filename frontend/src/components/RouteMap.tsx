@@ -132,8 +132,8 @@ function createPopupHtml(cp: {
       : "";
 
   return `
-    <div style="min-width:225px;max-width:280px;font-size:12px;line-height:1.4;color:#0f172a;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-right:18px;">
+    <div style="min-width:235px;max-width:300px;font-size:12px;line-height:1.4;color:#0f172a;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-right:22px;">
         <strong style="font-size:12.5px;">${cp.label}</strong>
         <span style="background:${cp.risk_color};color:#fff;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;">${cp.risk_label}</span>
       </div>
@@ -630,7 +630,7 @@ export function RouteMap({
       )}
 
       {/* Top floating Forecast slider bar */}
-      <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2 shadow-md backdrop-blur-xs">
+      <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 shadow-md backdrop-blur-xs">
         <span className="text-[13px] font-bold text-slate-900">Forecast</span>
 
         <button
@@ -646,8 +646,26 @@ export function RouteMap({
           )}
         </button>
 
-        <div className="flex min-w-[150px] flex-1 items-center gap-2">
-          <span className="text-xs font-medium text-slate-600 tabular-nums">0h</span>
+        <button
+          type="button"
+          onClick={() => onHourChange(Math.max(0, hourOffset - 1))}
+          disabled={hourOffset <= 0}
+          aria-label="Step forecast backward 1 hour"
+          title="Step back 1 hour"
+          className="h-7 rounded-md border border-slate-300 bg-white px-1.5 text-[11.5px] font-semibold text-slate-700 tabular-nums hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+        >
+          −1h
+        </button>
+
+        <div className="flex min-w-[120px] flex-1 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onHourChange(0)}
+            title="Jump to departure (+0h)"
+            className="text-xs font-medium text-slate-600 tabular-nums hover:text-[#1D5FD1] focus-visible:outline-none focus-visible:underline"
+          >
+            0h
+          </button>
           <input
             type="range"
             min={0}
@@ -661,12 +679,23 @@ export function RouteMap({
           <span className="text-xs font-medium text-slate-600 tabular-nums">48h</span>
         </div>
 
+        <button
+          type="button"
+          onClick={() => onHourChange(Math.min(48, hourOffset + 1))}
+          disabled={hourOffset >= 48}
+          aria-label="Step forecast forward 1 hour"
+          title="Step forward 1 hour"
+          className="h-7 rounded-md border border-slate-300 bg-white px-1.5 text-[11.5px] font-semibold text-slate-700 tabular-nums hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+        >
+          +1h
+        </button>
+
         <select
           aria-label="Select forecast hour"
           title="Select forecast overlay hour (0–48h)"
           value={hourOffset}
           onChange={(e) => onHourChange(Number(e.target.value))}
-          className="h-7 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 tabular-nums focus:border-[#1D5FD1] focus:outline-none focus:ring-2 focus:ring-[#1D5FD1]/20"
+          className="h-7 rounded-md border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 tabular-nums focus:border-[#1D5FD1] focus:outline-none focus:ring-2 focus:ring-[#1D5FD1]/20"
         >
           {Array.from({ length: 49 }, (_, hr) => {
             const frame = heatmapFrames[hr];
@@ -735,25 +764,55 @@ export function RouteMap({
           </span>
         </button>
         {legendOpen && (
-          <ul className="space-y-1.5 p-3 pt-2">
-            {RISK_LEGEND_ITEMS.map((item) => (
-              <li
-                key={item.slug}
-                className="flex items-center gap-2 whitespace-nowrap text-xs"
-              >
-                <span
-                  className="h-2.5 w-6 shrink-0 rounded-full"
-                  style={{ backgroundColor: item.color }}
-                  aria-hidden="true"
-                />
-                <span className="text-slate-700">
-                  <strong className="font-semibold text-slate-900">{item.label}</strong>
-                  {" — "}
-                  {item.description}
+          <div className="space-y-2.5 p-3 pt-2">
+            <div>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                Route lines · risk at truck ETA
+              </p>
+              <ul className="space-y-1.5">
+                {RISK_LEGEND_ITEMS.map((item) => (
+                  <li
+                    key={item.slug}
+                    className="flex items-center gap-2 whitespace-nowrap text-xs"
+                  >
+                    <span
+                      className="h-2.5 w-6 shrink-0 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="text-slate-700">
+                      <strong className="font-semibold text-slate-900">{item.label}</strong>
+                      {" — "}
+                      {item.description}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="border-t border-slate-200/80 pt-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                <span>Map overlay · forecast</span>
+                <span className="normal-case font-semibold text-[#1D5FD1] tabular-nums">
+                  +{hourOffset}h
+                  {activeFrame ? ` · ${formatEtMonthDayTime(activeFrame.timestamp_utc)} ET` : ""}
                 </span>
-              </li>
-            ))}
-          </ul>
+              </div>
+              <div
+                aria-hidden="true"
+                className="mt-1.5 h-2 w-full rounded-full"
+                style={{
+                  background:
+                    "linear-gradient(90deg, #7DD3FC 0%, #3B6EF6 35%, #9333EA 68%, #C93B3B 100%)",
+                }}
+              />
+              <div className="mt-1 flex justify-between text-[10.5px] font-medium text-slate-600">
+                <span>Calm</span>
+                <span>Moderate</span>
+                <span>Storm / High</span>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

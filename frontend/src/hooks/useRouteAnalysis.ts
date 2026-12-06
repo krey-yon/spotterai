@@ -5,6 +5,7 @@ import type { AnalyzeRoutesPayload, AnalyzeRoutesResponse } from "../types/routi
 export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
   const [data, setData] = useState<AnalyzeRoutesResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [fetchedAtUtc, setFetchedAtUtc] = useState<string | null>(null);
   const [error, setError] = useState<{
     message: string;
     code?: string;
@@ -23,6 +24,7 @@ export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
     try {
       const result = await analyzeRoutes(payload, controller.signal);
       setData(result);
+      setFetchedAtUtc(new Date().toISOString());
     } catch (err) {
       if ((err as Error).name === "AbortError") return;
       if (err instanceof ApiError) {
@@ -46,5 +48,5 @@ export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { data, loading, error, runAnalysis };
+  return { data, loading, error, fetchedAtUtc, runAnalysis };
 }

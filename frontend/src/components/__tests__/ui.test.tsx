@@ -151,10 +151,15 @@ const MOCK_ROUTES: RouteOption[] = [
 ];
 
 describe("Route Weather UI components", () => {
-  it("renders recommendation banner headline and subheadline", () => {
+  it("renders recommendation banner headline, provenance, and Inspect worst stretch action", () => {
+    const onInspectWorst = vi.fn();
     render(
       <RecommendationBanner
         loading={false}
+        mode="live"
+        fetchedAtUtc="2026-12-08T11:05:00Z"
+        inspectTarget={{ routeCode: "R3", label: "I-90 / Syracuse" }}
+        onInspectWorst={onInspectWorst}
         recommendation={{
           recommended_code: "R1",
           severity_status: "recommended",
@@ -165,6 +170,9 @@ describe("Route Weather UI components", () => {
     );
     expect(screen.getByText(/20 min longer/i)).toBeInTheDocument();
     expect(screen.getByText(/6h 52m vs\. 6h 32m/i)).toBeInTheDocument();
+    expect(screen.getByText(/Live · OSRM \+ Open-Meteo · Fetched/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Inspect R3 worst stretch/i }));
+    expect(onInspectWorst).toHaveBeenCalledTimes(1);
   });
 
   it("allows selecting and sorting routes in RouteComparisonTable", () => {
@@ -193,10 +201,11 @@ describe("Route Weather UI components", () => {
     fireEvent.click(screen.getByText("Fastest"));
     expect(onSelectRoute).toHaveBeenCalledWith("r3");
 
-    // Sort by ETA (duration) ascending -> R3 (6h 32m) moves before R1 (6h 52m)
+    // Sort by ETA (duration) ascending -> R3 (6h 32m) moves before R1 (6h 52m) and Reset button appears
     fireEvent.click(screen.getByRole("button", { name: /ETA \(duration\)/i }));
     const rows = screen.getAllByRole("row");
     expect(rows[1]).toHaveTextContent("R3");
+    expect(screen.getByRole("button", { name: /^Reset$/i })).toBeInTheDocument();
   });
 
   it("fires checkpoint interval switch in ControlBar", () => {
@@ -249,6 +258,11 @@ describe("Route Weather UI components", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Jump to worst stretch/i }));
     expect(onSelectCheckpoint).toHaveBeenCalledTimes(3);
+
+    // Filter to Hazards only -> Trenton (Start) is hidden while I-81 / MP 194 remains
+    fireEvent.click(screen.getByRole("button", { name: /Hazards \(1\)/i }));
+    expect(screen.queryByText(/Trenton, NJ \(Start\)/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/I-81 \/ MP 194/i).length).toBeGreaterThanOrEqual(1);
   });
 
   it("renders 2D corridor fallback cleanly when WebGL is unavailable", () => {
@@ -338,12 +352,13 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/Max 200,000 lb/i)).toBeInTheDocument();
   });
 
-  it("shows Outdated banner when inputs change and toggles collapsible Legend", () => {
+  it("shows Outdated banner, dual-clock legend, and +/-1h forecast step controls", () => {
+    const onHourChange = vi.fn();
     render(
       <div>
         <RouteComparisonTable
           routes={MOCK_ROUTES}
-          selectedRouteId="r1"
+          selectedRouteId="r3"
           originName="Trenton, NJ"
           destinationName="Buffalo, NY"
           intervalMiles={25}
@@ -358,10 +373,10 @@ describe("Route Weather UI components", () => {
           originName="Trenton, NJ"
           destinationName="Buffalo, NY"
           heatmapFrames={[]}
-          hourOffset={0}
+          hourOffset={6}
           isPlaying={false}
           onTogglePlay={vi.fn()}
-          onHourChange={vi.fn()}
+          onHourChange={onHourChange}
           onSelectRoute={vi.fn()}
           onSelectCheckpoint={vi.fn()}
         />
@@ -369,6 +384,15 @@ describe("Route Weather UI components", () => {
     );
 
     expect(screen.getByText(/Outdated — inputs changed/i)).toBeInTheDocument();
+    expect(screen.getByText("Viewing")).toBeInTheDocument();
+    expect(screen.getByText(/Route lines · risk at truck ETA/i)).toBeInTheDocument();
+    expect(screen.getByText(/Map overlay · forecast/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Step forecast forward 1 hour/i }));
+    expect(onHourChange).toHaveBeenCalledWith(7);
+    fireEvent.click(screen.getByRole("button", { name: /Step forecast backward 1 hour/i }));
+    expect(onHourChange).toHaveBeenCalledWith(5);
+
     const legendBtn = screen.getByRole("button", { name: /Route Weather \(Next 48h\)/i });
     expect(screen.getByText(/minimal weather impact/i)).toBeInTheDocument();
     fireEvent.click(legendBtn);
