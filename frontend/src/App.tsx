@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { CheckpointDetailPanel } from "./components/CheckpointDetailPanel";
 import { ControlBar } from "./components/ControlBar";
+import { MapErrorBoundary } from "./components/MapErrorBoundary";
 import { RecommendationBanner } from "./components/RecommendationBanner";
 import { RouteComparisonTable } from "./components/RouteComparisonTable";
 import { RouteMap } from "./components/RouteMap";
@@ -187,23 +188,25 @@ export function App() {
           </div>
 
           {/* Left pane: Interactive Corridor Map & 0–48h Heatmap */}
-          <RouteMap
-            routes={data?.routes ?? []}
-            selectedRouteId={activeRoute?.id ?? ""}
-            selectedCheckpoint={selectedCheckpoint}
-            originName={displayOrigin}
-            destinationName={displayDest}
-            heatmapFrames={data?.heatmap_frames ?? []}
-            hourOffset={hourOffset}
-            isPlaying={isPlaying}
-            onTogglePlay={togglePlay}
-            onHourChange={selectHour}
-            onSelectRoute={(routeId) => {
-              setSelectedRouteId(routeId);
-              setSelectedCheckpoint(null);
-            }}
-            onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
-          />
+          <MapErrorBoundary>
+            <RouteMap
+              routes={data?.routes ?? []}
+              selectedRouteId={activeRoute?.id ?? ""}
+              selectedCheckpoint={selectedCheckpoint}
+              originName={displayOrigin}
+              destinationName={displayDest}
+              heatmapFrames={data?.heatmap_frames ?? []}
+              hourOffset={hourOffset}
+              isPlaying={isPlaying}
+              onTogglePlay={togglePlay}
+              onHourChange={selectHour}
+              onSelectRoute={(routeId) => {
+                setSelectedRouteId(routeId);
+                setSelectedCheckpoint(null);
+              }}
+              onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
+            />
+          </MapErrorBoundary>
 
           {/* Right pane: Recommendation Banner + 3 Routes Table + Route Checkpoints */}
           <div className="flex flex-col gap-3.5">

@@ -2,8 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CheckpointDetailPanel } from "../CheckpointDetailPanel";
 import { ControlBar } from "../ControlBar";
+import { MapErrorBoundary } from "../MapErrorBoundary";
 import { RecommendationBanner } from "../RecommendationBanner";
 import { RouteComparisonTable } from "../RouteComparisonTable";
+import { RouteMap } from "../RouteMap";
 import type { RouteOption } from "../../types/routing";
 
 const MOCK_ROUTES: RouteOption[] = [
@@ -223,5 +225,58 @@ describe("Route Weather UI components", () => {
     expect(rowEl).not.toBeNull();
     fireEvent.keyDown(rowEl!, { key: "Enter" });
     expect(onSelectCheckpoint).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders 2D corridor fallback cleanly when WebGL is unavailable", () => {
+    const onSelectRoute = vi.fn();
+    render(
+      <RouteMap
+        routes={MOCK_ROUTES}
+        selectedRouteId="r1"
+        selectedCheckpoint={MOCK_ROUTES[0].checkpoints[1]}
+        originName="Trenton, NJ"
+        destinationName="Buffalo, NY"
+        heatmapFrames={[
+          {
+            hour_offset: 6,
+            timestamp_utc: "2026-12-08T17:00:00Z",
+            points: [[-75.78, 41.72, 0.62, 2, 20, 1.2, 0]],
+          },
+        ]}
+        hourOffset={0}
+        isPlaying={false}
+        onTogglePlay={vi.fn()}
+        onHourChange={vi.fn()}
+        onSelectRoute={onSelectRoute}
+        onSelectCheckpoint={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/2D corridor view/i)).toBeInTheDocument();
+    expect(screen.getByText(/Route Weather \(Next 48h\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Scores @ truck ETA/i)).toBeInTheDocument();
+    // Clicking R3 route pill inside SVG selects R3
+    fireEvent.click(screen.getByText("R3"));
+    expect(onSelectRoute).toHaveBeenCalledWith("r3");
+  });
+
+  it("isolates unexpected map errors in MapErrorBoundary without crashing siblings", () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    function BrokenMap(): never {
+      throw new Error("Simulated MapLibre crash");
+    }
+
+    render(
+      <div>
+        <MapErrorBoundary>
+          <BrokenMap />
+        </MapErrorBoundary>
+        <div>Route comparison still visible</div>
+      </div>,
+    );
+
+    expect(screen.getByText(/Map renderer unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText(/Route comparison still visible/i)).toBeInTheDocument();
+    consoleSpy.mockRestore();
   });
 });

@@ -1,0 +1,412 @@
+import { useMemo, useState } from "react";
+import { Info, X } from "lucide-react";
+import { formatEtMonthDayTime } from "../lib/format";
+import type { Checkpoint, HeatmapFrame, RouteOption } from "../types/routing";
+
+interface FallbackCorridorMapProps {
+  routes: RouteOption[];
+  selectedRouteId: string;
+  selectedCheckpoint: Checkpoint | null;
+  originName: string;
+  destinationName: string;
+  activeFrame?: HeatmapFrame;
+  reasonMessage?: string;
+  onSelectRoute: (routeId: string) => void;
+  onSelectCheckpoint: (checkpoint: Checkpoint) => void;
+}
+
+const VIEW_W = 800;
+const VIEW_H = 620;
+
+function scoreToHeatColor(score: number): string {
+  switch (score) {
+    case 4:
+      return "#475569";
+    case 3:
+      return "#C93B3B";
+    case 2:
+      return "#9333EA";
+    case 1:
+      return "#3B6EF6";
+    default:
+      return "#7DD3FC";
+  }
+}
+
+export function FallbackCorridorMap({
+  routes,
+  selectedRouteId,
+  selectedCheckpoint,
+  originName,
+  destinationName,
+  activeFrame,
+  reasonMessage,
+  onSelectRoute,
+  onSelectCheckpoint,
+}: FallbackCorridorMapProps) {
+  const [closedCard, setClosedCard] = useState(false);
+
+  const selectedRoute = useMemo(
+    () => routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null,
+    [routes, selectedRouteId],
+  );
+
+  // Reset closed flag whenever a new checkpoint is selected
+  const [lastCpKey, setLastCpKey] = useState<string>("");
+  const currentCpKey = selectedCheckpoint
+    ? `${selectedRoute?.id}-${selectedCheckpoint.index}`
+    : "";
+  if (currentCpKey !== lastCpKey) {
+    setLastCpKey(currentCpKey);
+    if (closedCard) setClosedCard(false);
+  }
+
+  const projector = useMemo(() => {
+    const allCoords: Array<[number, number]> = [];
+    for (const r of routes) {
+      for (const pt of r.geometry.coordinates) {
+        allCoords.push(pt);
+      }
+    }
+    if (allCoords.length === 0) {
+      return {
+        toXY: (lng: number, lat: number) => ({
+          x: VIEW_W / 2 + lng * 0,
+          y: VIEW_H / 2 + lat * 0,
+        }),
+      };
+    }
+
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    for (const [lng, lat] of allCoords) {
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+
+    const padLeft = 115;
+    const padRight = 85;
+    const padTop = 110;
+    const padBottom = 185;
+    const drawW = VIEW_W - padLeft - padRight;
+    const drawH = VIEW_H - padTop - padBottom;
+
+    // Preserve geographic aspect ratio using mid-latitude cosine adjustment
+    const midLatRad = (((minLat + maxLat) / 2) * Math.PI) / 180;
+    const cosLat = Math.max(0.3, Math.cos(midLatRad));
+    const spanLng = Math.max(0.2, (maxLng - minLng) * cosLat);
+    const spanLat = Math.max(0.2, maxLat - minLat);
+
+    const scale = Math.min(drawW / spanLng, drawH / spanLat);
+    const usedW = spanLng * scale;
+    const usedH = spanLat * scale;
+    const offsetX = padLeft + (drawW - usedW) / 2;
+    const offsetY = padTop + (drawH - usedH) / 2;
+
+    return {
+      toXY: (lng: number, lat: number) => ({
+        x: offsetX + (lng - minLng) * cosLat * scale,
+        y: offsetY + (maxLat - lat) * scale,
+      }),
+    };
+  }, [routes]);
+
+  const refRoute = selectedRoute ?? routes[0];
+  const startCoord = refRoute?.geometry.coordinates[0];
+  const endCoord =
+    refRoute?.geometry.coordinates[refRoute.geometry.coordinates.length - 1];
+  const startXY = startCoord ? projector.toXY(startCoord[0], startCoord[1]) : null;
+  const endXY = endCoord ? projector.toXY(endCoord[0], endCoord[1]) : null;
+
+  const badgeFractions = [0.54, 0.44, 0.5];
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-gradient-to-br from-[#E6F0FA] via-[#EEF4FA] to-[#DCE8F5]">
+      {/* Subtle 2D fallback notice below the Forecast bar */}
+      <div className="pointer-events-none absolute top-[62px] left-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-blue-200/90 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-slate-700 shadow-xs">
+        <Info className="h-3.5 w-3.5 shrink-0 text-[#1D5FD1]" />
+        <span>
+          2D corridor view{reasonMessage ? ` · ${reasonMessage}` : " · WebGL unavailable"}
+        </span>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        aria-label={`2D weather corridor map from ${originName} to ${destinationName}`}
+        className="h-full w-full select-none"
+      >
+        <defs>
+          <filter id="rw-heat-blur" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="24" />
+          </filter>
+          <pattern
+            id="rw-grid"
+            width="40"
+            height="40"
+            patternUnits="userSpaceOnUse"
+          >
+            <path
+              d="M 40 0 L 0 0 0 40"
+              fill="none"
+              stroke="#CBD5E1"
+              strokeWidth="0.6"
+              strokeOpacity="0.45"
+            />
+          </pattern>
+        </defs>
+
+        <rect width={VIEW_W} height={VIEW_H} fill="url(#rw-grid)" />
+
+        {/* Soft blurred weather heatmap from activeFrame */}
+        <g filter="url(#rw-heat-blur)" opacity="0.58">
+          {activeFrame?.points.map((pt, idx) => {
+            const intensity = pt[2];
+            const score = pt[3];
+            if (intensity <= 0.01 || score < 0) return null;
+            const { x, y } = projector.toXY(pt[0], pt[1]);
+            return (
+              <circle
+                key={`heat-${idx}`}
+                cx={x}
+                cy={y}
+                r={26 + intensity * 24}
+                fill={scoreToHeatColor(score)}
+                fillOpacity={0.32 + intensity * 0.42}
+              />
+            );
+          })}
+        </g>
+
+        {/* Unselected routes first, selected route on top */}
+        {[...routes]
+          .sort((a, b) =>
+            a.id === selectedRoute?.id ? 1 : b.id === selectedRoute?.id ? -1 : 0,
+          )
+          .map((route) => {
+            const isSelected = route.id === selectedRoute?.id;
+            return (
+              <g
+                key={route.id}
+                className="cursor-pointer"
+                onClick={() => onSelectRoute(route.id)}
+              >
+                {route.segments_geojson.features.map((feat, fIdx) => {
+                  const pts = feat.geometry.coordinates
+                    .map((c) => {
+                      const p = projector.toXY(c[0], c[1]);
+                      return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+                    })
+                    .join(" ");
+                  if (!pts) return null;
+                  return (
+                    <g key={`${route.id}-seg-${fIdx}`}>
+                      <polyline
+                        points={pts}
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth={isSelected ? 9.5 : 7}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeOpacity={isSelected ? 0.96 : 0.85}
+                      />
+                      <polyline
+                        points={pts}
+                        fill="none"
+                        stroke={feat.properties.color || "#3B6EF6"}
+                        strokeWidth={isSelected ? 5.5 : 3.8}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeOpacity={isSelected ? 1 : 0.85}
+                      />
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })}
+
+        {/* Checkpoint dots */}
+        {routes.map((route) => {
+          const isSelected = route.id === selectedRoute?.id;
+          return route.checkpoints.map((cp) => {
+            const { x, y } = projector.toXY(cp.lng, cp.lat);
+            const isFocused =
+              isSelected && selectedCheckpoint?.index === cp.index;
+            return (
+              <circle
+                key={`${route.id}-dot-${cp.index}`}
+                cx={x}
+                cy={y}
+                r={isFocused ? 7 : isSelected ? 5 : 3.6}
+                fill="#FFFFFF"
+                stroke={cp.risk_color}
+                strokeWidth={isFocused ? 3 : isSelected ? 2.5 : 2}
+                className="cursor-pointer"
+                onClick={() => {
+                  onSelectRoute(route.id);
+                  onSelectCheckpoint(cp);
+                }}
+              />
+            );
+          });
+        })}
+
+        {/* Route code pills (R1, R2, R3) */}
+        {routes.map((route, idx) => {
+          const coords = route.geometry.coordinates;
+          if (!coords.length) return null;
+          const frac = badgeFractions[idx % badgeFractions.length];
+          const midPt =
+            coords[Math.min(coords.length - 1, Math.floor(coords.length * frac))];
+          const { x, y } = projector.toXY(midPt[0], midPt[1]);
+          return (
+            <g
+              key={`pill-${route.id}`}
+              transform={`translate(${x}, ${y})`}
+              className="cursor-pointer"
+              onClick={() => onSelectRoute(route.id)}
+            >
+              <rect
+                x={-16}
+                y={-11}
+                width={32}
+                height={22}
+                rx={6}
+                fill={route.badge_color}
+                stroke="#FFFFFF"
+                strokeWidth={2}
+              />
+              <text
+                x={0}
+                y={4}
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize={11}
+                fontWeight={700}
+              >
+                {route.code}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Origin & Destination endpoint pills */}
+        {startXY && (
+          <g transform={`translate(${startXY.x}, ${startXY.y})`}>
+            <circle r={7} fill="#1D5FD1" stroke="#FFFFFF" strokeWidth={2.5} />
+            <g transform="translate(0, -18)">
+              <rect
+                x={-Math.max(54, originName.length * 4.1)}
+                y={-18}
+                width={Math.max(108, originName.length * 8.2)}
+                height={24}
+                rx={7}
+                fill="#1E293B"
+              />
+              <text
+                x={0}
+                y={-2}
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize={12}
+                fontWeight={600}
+              >
+                {originName}
+              </text>
+            </g>
+          </g>
+        )}
+
+        {endXY && (
+          <g transform={`translate(${endXY.x}, ${endXY.y})`}>
+            <circle r={7} fill="#1D5FD1" stroke="#FFFFFF" strokeWidth={2.5} />
+            <g transform="translate(0, -18)">
+              <rect
+                x={-Math.max(54, destinationName.length * 4.1)}
+                y={-18}
+                width={Math.max(108, destinationName.length * 8.2)}
+                height={24}
+                rx={7}
+                fill="#1E293B"
+              />
+              <text
+                x={0}
+                y={-2}
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize={12}
+                fontWeight={600}
+              >
+                {destinationName}
+              </text>
+            </g>
+          </g>
+        )}
+      </svg>
+
+      {/* Selected checkpoint inspection card inside 2D fallback */}
+      {selectedCheckpoint && !closedCard && (
+        <div className="absolute right-3 bottom-3 z-20 w-[265px] rounded-xl border border-slate-200 bg-white/95 p-3 text-xs text-slate-900 shadow-lg backdrop-blur-xs">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <strong className="text-[12.5px]">{selectedCheckpoint.label}</strong>
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                style={{ backgroundColor: selectedCheckpoint.risk_color }}
+              >
+                {selectedCheckpoint.risk_label}
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-label="Close checkpoint inspection"
+              onClick={() => setClosedCard(true)}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <p className="mt-1 text-slate-600 tabular-nums">
+            ETA: <strong>{formatEtMonthDayTime(selectedCheckpoint.eta_utc)} ET</strong> ·{" "}
+            {selectedCheckpoint.distance_miles.toFixed(0)} mi
+          </p>
+          <div className="mt-1 flex gap-3 tabular-nums">
+            <span>
+              Snow:{" "}
+              <strong>
+                {selectedCheckpoint.snow_in_hr !== null
+                  ? `${selectedCheckpoint.snow_in_hr.toFixed(1)} in/hr`
+                  : "Unknown"}
+              </strong>
+            </span>
+            <span>
+              Wind:{" "}
+              <strong>
+                {selectedCheckpoint.wind_mph !== null
+                  ? `${selectedCheckpoint.wind_dir} ${Math.round(selectedCheckpoint.wind_mph)} mph`
+                  : "Unknown"}
+              </strong>
+            </span>
+          </div>
+          {selectedCheckpoint.reasons.length > 0 && (
+            <div
+              className={`mt-2 rounded-md px-2 py-1 text-[11px] font-medium ${
+                selectedCheckpoint.load_override_applied
+                  ? "bg-amber-50 text-amber-800"
+                  : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              {selectedCheckpoint.reasons.join(" · ")}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

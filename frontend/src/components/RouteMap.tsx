@@ -4,10 +4,31 @@ import { Minus, Pause, Play, Plus } from "lucide-react";
 import { formatEtMonthDayTime } from "../lib/format";
 import { RISK_LEGEND_ITEMS } from "../lib/risk";
 import type { Checkpoint, HeatmapFrame, RouteOption } from "../types/routing";
+import { FallbackCorridorMap } from "./FallbackCorridorMap";
 
 // Free zero-key Carto Voyager GL basemap with rich blue water & soft land tones matching reference UI
 const VOYAGER_STYLE =
   "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
+
+export function isWebGLAvailable(): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return false;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("map") === "2d") {
+      return false;
+    }
+    const canvas = document.createElement("canvas");
+    const gl =
+      canvas.getContext("webgl2") ||
+      canvas.getContext("webgl") ||
+      canvas.getContext("experimental-webgl");
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
+}
 
 interface RouteMapProps {
   routes: RouteOption[];
@@ -151,6 +172,8 @@ export function RouteMap({
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const [mapReady, setMapReady] = useState(false);
+  const [webglFallback, setWebglFallback] = useState<boolean>(() => !isWebGLAvailable());
+  const [fallbackReason, setFallbackReason] = useState<string>("");
 
   const selectedRoute = useMemo(
     () => routes.find((r) => r.id === selectedRouteId) ?? routes[0],
@@ -166,368 +189,447 @@ export function RouteMap({
   routesRef.current = routes;
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (webglFallback || !containerRef.current) return;
+    if (!isWebGLAvailable()) {
+      setWebglFallback(true);
+      return;
+    }
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: VOYAGER_STYLE,
-      center: [-76.7, 41.6],
-      zoom: 5.9,
-      attributionControl: { compact: true },
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: VOYAGER_STYLE,
+        center: [-76.7, 41.6],
+        zoom: 5.9,
+        attributionControl: { compact: true },
+      });
+    } catch (err) {
+      console.warn("MapLibre WebGL initialization failed; switching to 2D fallback:", err);
+      setFallbackReason("WebGL unavailable in this browser");
+      setWebglFallback(true);
+      return;
+    }
+
+    map.on("error", (ev) => {
+      const msg = String((ev as { error?: Error })?.error?.message ?? "");
+      if (msg.toLowerCase().includes("webgl")) {
+        setFallbackReason("WebGL context error");
+        setWebglFallback(true);
+      }
     });
 
+    const canvas = map.getCanvas();
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      setFallbackReason("WebGL context lost");
+      setWebglFallback(true);
+    };
+    canvas.addEventListener("webglcontextlost", handleContextLost);
+
     map.on("load", () => {
-      map.addSource("weather-heatmap-src", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
-
-      map.addLayer({
-        id: "weather-heatmap-layer",
-        type: "heatmap",
-        source: "weather-heatmap-src",
-        paint: {
-          "heatmap-weight": [
-            "interpolate",
-            ["linear"],
-            ["get", "intensity"],
-            0,
-            0.12,
-            1,
-            1.0,
-          ],
-          "heatmap-intensity": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            4,
-            0.85,
-            8,
-            1.25,
-          ],
-          "heatmap-radius": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            4,
-            52,
-            7,
-            88,
-            9,
-            116,
-          ],
-          "heatmap-opacity": 0.62,
-          "heatmap-color": [
-            "interpolate",
-            ["linear"],
-            ["heatmap-density"],
-            0,
-            "rgba(125, 211, 252, 0)",
-            0.12,
-            "rgba(125, 211, 252, 0.44)",
-            0.32,
-            "rgba(59, 110, 246, 0.56)",
-            0.55,
-            "rgba(168, 85, 247, 0.64)",
-            0.78,
-            "rgba(236, 72, 153, 0.72)",
-            1.0,
-            "rgba(201, 59, 59, 0.82)",
-          ],
-        },
-      });
-
-      for (let i = 0; i < 3; i++) {
-        const srcId = `route-src-${i}`;
-        const casingId = `route-casing-${i}`;
-        const lineId = `route-line-${i}`;
-
-        map.addSource(srcId, {
+      try {
+        map.addSource("weather-heatmap-src", {
           type: "geojson",
           data: { type: "FeatureCollection", features: [] },
         });
 
         map.addLayer({
-          id: casingId,
-          type: "line",
-          source: srcId,
-          layout: { "line-cap": "round", "line-join": "round" },
+          id: "weather-heatmap-layer",
+          type: "heatmap",
+          source: "weather-heatmap-src",
           paint: {
-            "line-color": "#ffffff",
-            "line-width": 8,
-            "line-opacity": 0.94,
+            "heatmap-weight": [
+              "interpolate",
+              ["linear"],
+              ["get", "intensity"],
+              0,
+              0.12,
+              1,
+              1.0,
+            ],
+            "heatmap-intensity": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              4,
+              0.85,
+              8,
+              1.25,
+            ],
+            "heatmap-radius": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              4,
+              52,
+              7,
+              88,
+              9,
+              116,
+            ],
+            "heatmap-opacity": 0.62,
+            "heatmap-color": [
+              "interpolate",
+              ["linear"],
+              ["heatmap-density"],
+              0,
+              "rgba(125, 211, 252, 0)",
+              0.12,
+              "rgba(125, 211, 252, 0.44)",
+              0.32,
+              "rgba(59, 110, 246, 0.56)",
+              0.55,
+              "rgba(168, 85, 247, 0.64)",
+              0.78,
+              "rgba(236, 72, 153, 0.72)",
+              1.0,
+              "rgba(201, 59, 59, 0.82)",
+            ],
           },
+        });
+
+        for (let i = 0; i < 3; i++) {
+          const srcId = `route-src-${i}`;
+          const casingId = `route-casing-${i}`;
+          const lineId = `route-line-${i}`;
+
+          map.addSource(srcId, {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: [] },
+          });
+
+          map.addLayer({
+            id: casingId,
+            type: "line",
+            source: srcId,
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": "#ffffff",
+              "line-width": 8,
+              "line-opacity": 0.94,
+            },
+          });
+
+          map.addLayer({
+            id: lineId,
+            type: "line",
+            source: srcId,
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": ["coalesce", ["get", "color"], "#3B6EF6"],
+              "line-width": 5,
+              "line-opacity": 0.96,
+            },
+          });
+
+          const handleRouteClick = () => {
+            const targetRoute = routesRef.current[i];
+            if (targetRoute) {
+              callbacksRef.current.onSelectRoute(targetRoute.id);
+            }
+          };
+
+          map.on("click", lineId, handleRouteClick);
+          map.on("mouseenter", lineId, () => {
+            map.getCanvas().style.cursor = "pointer";
+          });
+          map.on("mouseleave", lineId, () => {
+            map.getCanvas().style.cursor = "";
+          });
+        }
+
+        map.addSource("checkpoints-src", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
         });
 
         map.addLayer({
-          id: lineId,
-          type: "line",
-          source: srcId,
-          layout: { "line-cap": "round", "line-join": "round" },
+          id: "checkpoints-circle",
+          type: "circle",
+          source: "checkpoints-src",
           paint: {
-            "line-color": ["coalesce", ["get", "color"], "#3B6EF6"],
-            "line-width": 5,
-            "line-opacity": 0.96,
+            "circle-radius": [
+              "case",
+              ["==", ["get", "is_selected"], 1],
+              5.2,
+              3.8,
+            ],
+            "circle-color": "#ffffff",
+            "circle-stroke-width": [
+              "case",
+              ["==", ["get", "is_selected"], 1],
+              2.6,
+              2.0,
+            ],
+            "circle-stroke-color": ["coalesce", ["get", "risk_color"], "#1D5FD1"],
           },
         });
 
-        const handleRouteClick = () => {
-          const targetRoute = routesRef.current[i];
-          if (targetRoute) {
-            callbacksRef.current.onSelectRoute(targetRoute.id);
+        map.on("click", "checkpoints-circle", (e) => {
+          const feat = e.features?.[0];
+          if (!feat || feat.geometry.type !== "Point") return;
+          const props = feat.properties as Record<string, unknown>;
+          const coords = feat.geometry.coordinates as [number, number];
+          const routeId = String(props.route_id ?? "");
+          const idx = Number(props.index);
+          const curRoute =
+            routesRef.current.find((r) => r.id === routeId) ?? routesRef.current[0];
+          const cp = curRoute?.checkpoints.find((c) => c.index === idx);
+          if (curRoute && routeId) {
+            callbacksRef.current.onSelectRoute(curRoute.id);
           }
-        };
+          if (cp) {
+            callbacksRef.current.onSelectCheckpoint(cp);
+          }
 
-        map.on("click", lineId, handleRouteClick);
-        map.on("mouseenter", lineId, () => {
+          let parsedReasons: string[] = [];
+          try {
+            parsedReasons = JSON.parse(String(props.reasons ?? "[]")) as string[];
+          } catch {
+            parsedReasons = [];
+          }
+
+          popupRef.current?.remove();
+          popupRef.current = new maplibregl.Popup({ offset: 12 })
+            .setLngLat(coords)
+            .setHTML(
+              createPopupHtml({
+                label: String(props.label ?? ""),
+                risk_label: String(props.risk_label ?? "Low"),
+                risk_color: String(props.risk_color ?? "#3B6EF6"),
+                eta_utc: String(props.eta_utc ?? ""),
+                distance_miles: Number(props.distance_miles ?? 0),
+                wind_mph:
+                  props.wind_mph === null || props.wind_mph === undefined
+                    ? null
+                    : Number(props.wind_mph),
+                wind_dir: String(props.wind_dir ?? "W"),
+                snow_in_hr:
+                  props.snow_in_hr === null || props.snow_in_hr === undefined
+                    ? null
+                    : Number(props.snow_in_hr),
+                rain_in_hr:
+                  props.rain_in_hr === null || props.rain_in_hr === undefined
+                    ? null
+                    : Number(props.rain_in_hr),
+                load_override_applied: Boolean(props.load_override_applied),
+                reasons: parsedReasons,
+              }),
+            )
+            .addTo(map);
+        });
+
+        map.on("mouseenter", "checkpoints-circle", () => {
           map.getCanvas().style.cursor = "pointer";
         });
-        map.on("mouseleave", lineId, () => {
+        map.on("mouseleave", "checkpoints-circle", () => {
           map.getCanvas().style.cursor = "";
         });
+
+        setMapReady(true);
+      } catch (err) {
+        console.warn("MapLibre layer setup error; switching to 2D fallback:", err);
+        setFallbackReason("Map rendering unavailable");
+        setWebglFallback(true);
       }
-
-      map.addSource("checkpoints-src", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
-
-      map.addLayer({
-        id: "checkpoints-circle",
-        type: "circle",
-        source: "checkpoints-src",
-        paint: {
-          "circle-radius": [
-            "case",
-            ["==", ["get", "is_selected"], 1],
-            5.2,
-            3.8,
-          ],
-          "circle-color": "#ffffff",
-          "circle-stroke-width": [
-            "case",
-            ["==", ["get", "is_selected"], 1],
-            2.6,
-            2.0,
-          ],
-          "circle-stroke-color": ["coalesce", ["get", "risk_color"], "#1D5FD1"],
-        },
-      });
-
-      map.on("click", "checkpoints-circle", (e) => {
-        const feat = e.features?.[0];
-        if (!feat || feat.geometry.type !== "Point") return;
-        const props = feat.properties as Record<string, unknown>;
-        const coords = feat.geometry.coordinates as [number, number];
-        const routeId = String(props.route_id ?? "");
-        const idx = Number(props.index);
-        const curRoute =
-          routesRef.current.find((r) => r.id === routeId) ?? routesRef.current[0];
-        const cp = curRoute?.checkpoints.find((c) => c.index === idx);
-        if (curRoute && routeId) {
-          callbacksRef.current.onSelectRoute(curRoute.id);
-        }
-        if (cp) {
-          callbacksRef.current.onSelectCheckpoint(cp);
-        }
-
-        let parsedReasons: string[] = [];
-        try {
-          parsedReasons = JSON.parse(String(props.reasons ?? "[]")) as string[];
-        } catch {
-          parsedReasons = [];
-        }
-
-        popupRef.current?.remove();
-        popupRef.current = new maplibregl.Popup({ offset: 12 })
-          .setLngLat(coords)
-          .setHTML(
-            createPopupHtml({
-              label: String(props.label ?? ""),
-              risk_label: String(props.risk_label ?? "Low"),
-              risk_color: String(props.risk_color ?? "#3B6EF6"),
-              eta_utc: String(props.eta_utc ?? ""),
-              distance_miles: Number(props.distance_miles ?? 0),
-              wind_mph: props.wind_mph === null || props.wind_mph === undefined ? null : Number(props.wind_mph),
-              wind_dir: String(props.wind_dir ?? "W"),
-              snow_in_hr: props.snow_in_hr === null || props.snow_in_hr === undefined ? null : Number(props.snow_in_hr),
-              rain_in_hr: props.rain_in_hr === null || props.rain_in_hr === undefined ? null : Number(props.rain_in_hr),
-              load_override_applied: Boolean(props.load_override_applied),
-              reasons: parsedReasons,
-            }),
-          )
-          .addTo(map);
-      });
-
-      map.on("mouseenter", "checkpoints-circle", () => {
-        map.getCanvas().style.cursor = "pointer";
-      });
-      map.on("mouseleave", "checkpoints-circle", () => {
-        map.getCanvas().style.cursor = "";
-      });
-
-      setMapReady(true);
     });
 
     mapRef.current = map;
     return () => {
+      canvas.removeEventListener("webglcontextlost", handleContextLost);
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       popupRef.current?.remove();
-      map.remove();
+      try {
+        map.remove();
+      } catch {
+        // Ignore teardown errors if WebGL context already failed
+      }
       mapRef.current = null;
       setMapReady(false);
     };
-  }, []);
+  }, [webglFallback]);
 
   // Update heatmap frame in memory at 60fps
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const src = map.getSource("weather-heatmap-src") as
-      | maplibregl.GeoJSONSource
-      | undefined;
-    if (src) {
-      src.setData(buildHeatmapGeoJson(activeFrame));
+    if (!map || !mapReady || webglFallback) return;
+    try {
+      const src = map.getSource("weather-heatmap-src") as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      if (src) {
+        src.setData(buildHeatmapGeoJson(activeFrame));
+      }
+    } catch {
+      // Ignore transient map teardown state
     }
-  }, [activeFrame, mapReady]);
+  }, [activeFrame, mapReady, webglFallback]);
 
   // Update routes, selection emphasis, route pills (R1/R2/R3), and origin/destination labels
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || !mapReady || webglFallback) return;
 
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = [];
+    try {
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current = [];
 
-    const badgeFractions = [0.54, 0.44, 0.50];
+      const badgeFractions = [0.54, 0.44, 0.5];
 
-    for (let i = 0; i < 3; i++) {
-      const route = routes[i];
-      const src = map.getSource(`route-src-${i}`) as
+      for (let i = 0; i < 3; i++) {
+        const route = routes[i];
+        const src = map.getSource(`route-src-${i}`) as
+          | maplibregl.GeoJSONSource
+          | undefined;
+        if (!src) continue;
+        if (!route) {
+          src.setData({ type: "FeatureCollection", features: [] });
+          continue;
+        }
+
+        src.setData(route.segments_geojson);
+        const isSelected = route.id === selectedRoute?.id;
+        map.setPaintProperty(`route-casing-${i}`, "line-width", isSelected ? 9.5 : 7.0);
+        map.setPaintProperty(`route-casing-${i}`, "line-opacity", isSelected ? 0.96 : 0.85);
+        map.setPaintProperty(`route-line-${i}`, "line-width", isSelected ? 5.5 : 4.0);
+        map.setPaintProperty(`route-line-${i}`, "line-opacity", isSelected ? 1.0 : 0.88);
+
+        const coords = route.geometry.coordinates;
+        if (coords.length > 0) {
+          const frac = badgeFractions[i % badgeFractions.length];
+          const midCoord =
+            coords[Math.min(coords.length - 1, Math.floor(coords.length * frac))];
+          const badgeEl = document.createElement("button");
+          badgeEl.type = "button";
+          badgeEl.textContent = route.code;
+          badgeEl.style.cssText = `
+            background:${route.badge_color};
+            color:#fff;
+            font-size:11px;
+            font-weight:700;
+            padding:2px 8px;
+            border-radius:6px;
+            border:2px solid #ffffff;
+            box-shadow:0 2px 6px rgba(15,23,42,0.28);
+            cursor:pointer;
+            transform:${isSelected ? "scale(1.06)" : "scale(0.98)"};
+          `;
+          badgeEl.onclick = () => callbacksRef.current.onSelectRoute(route.id);
+          const marker = new maplibregl.Marker({ element: badgeEl })
+            .setLngLat(midCoord)
+            .addTo(map);
+          markersRef.current.push(marker);
+        }
+      }
+
+      const cpSrc = map.getSource("checkpoints-src") as
         | maplibregl.GeoJSONSource
         | undefined;
-      if (!src) continue;
-      if (!route) {
-        src.setData({ type: "FeatureCollection", features: [] });
-        continue;
+      if (cpSrc && selectedRoute) {
+        cpSrc.setData(buildCheckpointsGeoJson(routes, selectedRoute.id));
       }
 
-      src.setData(route.segments_geojson);
-      const isSelected = route.id === selectedRoute?.id;
-      map.setPaintProperty(`route-casing-${i}`, "line-width", isSelected ? 9.5 : 7.0);
-      map.setPaintProperty(`route-casing-${i}`, "line-opacity", isSelected ? 0.96 : 0.85);
-      map.setPaintProperty(`route-line-${i}`, "line-width", isSelected ? 5.5 : 4.0);
-      map.setPaintProperty(`route-line-${i}`, "line-opacity", isSelected ? 1.0 : 0.88);
+      const refRoute = selectedRoute ?? routes[0];
+      if (refRoute && refRoute.geometry.coordinates.length >= 2) {
+        const startCoord = refRoute.geometry.coordinates[0];
+        const endCoord =
+          refRoute.geometry.coordinates[refRoute.geometry.coordinates.length - 1];
 
-      const coords = route.geometry.coordinates;
-      if (coords.length > 0) {
-        const frac = badgeFractions[i % badgeFractions.length];
-        const midCoord = coords[Math.min(coords.length - 1, Math.floor(coords.length * frac))];
-        const badgeEl = document.createElement("button");
-        badgeEl.type = "button";
-        badgeEl.textContent = route.code;
-        badgeEl.style.cssText = `
-          background:${route.badge_color};
-          color:#fff;
-          font-size:11px;
-          font-weight:700;
-          padding:2px 8px;
-          border-radius:6px;
-          border:2px solid #ffffff;
-          box-shadow:0 2px 6px rgba(15,23,42,0.28);
-          cursor:pointer;
-          transform:${isSelected ? "scale(1.06)" : "scale(0.98)"};
-        `;
-        badgeEl.onclick = () => callbacksRef.current.onSelectRoute(route.id);
-        const marker = new maplibregl.Marker({ element: badgeEl })
-          .setLngLat(midCoord)
-          .addTo(map);
-        markersRef.current.push(marker);
+        const makeEndpoint = (title: string, coord: [number, number]) => {
+          const wrap = document.createElement("div");
+          wrap.style.cssText =
+            "display:flex;flex-direction:column;align-items:center;pointer-events:none;";
+          const pill = document.createElement("div");
+          pill.textContent = title;
+          pill.style.cssText =
+            "background:#1E293B;color:#FFFFFF;font-size:12px;font-weight:600;padding:4px 10px;border-radius:7px;box-shadow:0 3px 10px rgba(15,23,42,0.28);white-space:nowrap;margin-bottom:4px;";
+          const dot = document.createElement("div");
+          dot.style.cssText =
+            "width:14px;height:14px;border-radius:999px;background:#1D5FD1;border:3px solid #FFFFFF;box-shadow:0 1px 5px rgba(15,23,42,0.35);";
+          wrap.appendChild(pill);
+          wrap.appendChild(dot);
+
+          const marker = new maplibregl.Marker({ element: wrap, anchor: "bottom" })
+            .setLngLat(coord)
+            .addTo(map);
+          markersRef.current.push(marker);
+        };
+
+        makeEndpoint(originName, startCoord);
+        makeEndpoint(destinationName, endCoord);
       }
+    } catch {
+      // Ignore transient map teardown state
     }
-
-    const cpSrc = map.getSource("checkpoints-src") as
-      | maplibregl.GeoJSONSource
-      | undefined;
-    if (cpSrc && selectedRoute) {
-      cpSrc.setData(buildCheckpointsGeoJson(routes, selectedRoute.id));
-    }
-
-    const refRoute = selectedRoute ?? routes[0];
-    if (refRoute && refRoute.geometry.coordinates.length >= 2) {
-      const startCoord = refRoute.geometry.coordinates[0];
-      const endCoord =
-        refRoute.geometry.coordinates[refRoute.geometry.coordinates.length - 1];
-
-      const makeEndpoint = (title: string, coord: [number, number]) => {
-        const wrap = document.createElement("div");
-        wrap.style.cssText =
-          "display:flex;flex-direction:column;align-items:center;pointer-events:none;";
-        const pill = document.createElement("div");
-        pill.textContent = title;
-        pill.style.cssText =
-          "background:#1E293B;color:#FFFFFF;font-size:12px;font-weight:600;padding:4px 10px;border-radius:7px;box-shadow:0 3px 10px rgba(15,23,42,0.28);white-space:nowrap;margin-bottom:4px;";
-        const dot = document.createElement("div");
-        dot.style.cssText =
-          "width:14px;height:14px;border-radius:999px;background:#1D5FD1;border:3px solid #FFFFFF;box-shadow:0 1px 5px rgba(15,23,42,0.35);";
-        wrap.appendChild(pill);
-        wrap.appendChild(dot);
-
-        const marker = new maplibregl.Marker({ element: wrap, anchor: "bottom" })
-          .setLngLat(coord)
-          .addTo(map);
-        markersRef.current.push(marker);
-      };
-
-      makeEndpoint(originName, startCoord);
-      makeEndpoint(destinationName, endCoord);
-    }
-  }, [routes, selectedRoute, originName, destinationName, mapReady]);
+  }, [routes, selectedRoute, originName, destinationName, mapReady, webglFallback]);
 
   // Fit bounds when route set changes & clear stale popups
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || routes.length === 0) return;
+    if (!map || !mapReady || webglFallback || routes.length === 0) return;
 
-    popupRef.current?.remove();
-    popupRef.current = null;
+    try {
+      popupRef.current?.remove();
+      popupRef.current = null;
 
-    const bounds = new maplibregl.LngLatBounds();
-    let count = 0;
-    for (const r of routes) {
-      for (const pt of r.geometry.coordinates) {
-        bounds.extend(pt);
-        count++;
+      const bounds = new maplibregl.LngLatBounds();
+      let count = 0;
+      for (const r of routes) {
+        for (const pt of r.geometry.coordinates) {
+          bounds.extend(pt);
+          count++;
+        }
       }
+      if (count > 0) {
+        map.fitBounds(bounds, {
+          padding: { top: 108, bottom: 168, left: 105, right: 95 },
+          duration: 500,
+        });
+      }
+    } catch {
+      // Ignore transient map teardown state
     }
-    if (count > 0) {
-      map.fitBounds(bounds, {
-        padding: { top: 108, bottom: 168, left: 105, right: 95 },
-        duration: 500,
-      });
-    }
-  }, [routes, mapReady]);
+  }, [routes, mapReady, webglFallback]);
 
   // Open popup when user clicks a checkpoint row
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !selectedCheckpoint) return;
+    if (!map || !mapReady || webglFallback || !selectedCheckpoint) return;
 
-    popupRef.current?.remove();
-    popupRef.current = new maplibregl.Popup({ offset: 12 })
-      .setLngLat([selectedCheckpoint.lng, selectedCheckpoint.lat])
-      .setHTML(createPopupHtml(selectedCheckpoint))
-      .addTo(map);
-    map.easeTo({
-      center: [selectedCheckpoint.lng, selectedCheckpoint.lat],
-      duration: 350,
-    });
-  }, [selectedCheckpoint, mapReady]);
+    try {
+      popupRef.current?.remove();
+      popupRef.current = new maplibregl.Popup({ offset: 12 })
+        .setLngLat([selectedCheckpoint.lng, selectedCheckpoint.lat])
+        .setHTML(createPopupHtml(selectedCheckpoint))
+        .addTo(map);
+      map.easeTo({
+        center: [selectedCheckpoint.lng, selectedCheckpoint.lat],
+        duration: 350,
+      });
+    } catch {
+      // Ignore transient map teardown state
+    }
+  }, [selectedCheckpoint, mapReady, webglFallback]);
 
   return (
     <div className="relative h-[500px] w-full overflow-hidden rounded-xl border border-slate-200 bg-[#DCEAF7] shadow-xs lg:h-[680px]">
-      <div ref={containerRef} className="h-full w-full" />
+      {webglFallback ? (
+        <FallbackCorridorMap
+          routes={routes}
+          selectedRouteId={selectedRoute?.id ?? ""}
+          selectedCheckpoint={selectedCheckpoint}
+          originName={originName}
+          destinationName={destinationName}
+          activeFrame={activeFrame}
+          reasonMessage={fallbackReason}
+          onSelectRoute={onSelectRoute}
+          onSelectCheckpoint={onSelectCheckpoint}
+        />
+      ) : (
+        <div ref={containerRef} className="h-full w-full" />
+      )}
 
       {/* Top floating Forecast slider bar */}
       <div className="absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white/95 px-3.5 py-2 shadow-md backdrop-blur-xs">
@@ -586,25 +688,27 @@ export function RouteMap({
         </span>
       </div>
 
-      {/* Left floating zoom controls */}
-      <div className="absolute top-[74px] left-3 z-10 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white/95 shadow-md">
-        <button
-          type="button"
-          aria-label="Zoom in"
-          onClick={() => mapRef.current?.zoomIn()}
-          className="flex h-8 w-8 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1]"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          aria-label="Zoom out"
-          onClick={() => mapRef.current?.zoomOut()}
-          className="flex h-8 w-8 items-center justify-center text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1]"
-        >
-          <Minus className="h-4 w-4" />
-        </button>
-      </div>
+      {/* Left floating zoom controls (WebGL mode only) */}
+      {!webglFallback && (
+        <div className="absolute top-[74px] left-3 z-10 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white/95 shadow-md">
+          <button
+            type="button"
+            aria-label="Zoom in"
+            onClick={() => mapRef.current?.zoomIn()}
+            className="flex h-8 w-8 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1]"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            onClick={() => mapRef.current?.zoomOut()}
+            className="flex h-8 w-8 items-center justify-center text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1]"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Bottom-left Route Weather legend matching reference */}
       <div className="absolute bottom-3 left-3 z-10 w-fit min-w-[296px] rounded-xl border border-slate-200/90 bg-white/95 p-3 shadow-md backdrop-blur-xs">
