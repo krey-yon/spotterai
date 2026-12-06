@@ -187,6 +187,17 @@ def sample_route_checkpoints(
                 "elapsed_seconds": elapsed_sec,
             }
         )
+
+    # Disambiguate repeated interior highway/city checkpoint labels with mileposts
+    if len(checkpoints) > 2:
+        label_counts: dict[str, int] = {}
+        for cp in checkpoints[1:-1]:
+            lbl = cp["label"]
+            label_counts[lbl] = label_counts.get(lbl, 0) + 1
+        for cp in checkpoints[1:-1]:
+            if label_counts.get(cp["label"], 0) > 1:
+                cp["label"] = f'{cp["label"]} (MP {round(cp["distance_miles"])})'
+
     return checkpoints
 
 

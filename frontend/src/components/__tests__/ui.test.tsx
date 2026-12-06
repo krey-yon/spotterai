@@ -303,4 +303,75 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/Route comparison still visible/i)).toBeInTheDocument();
     consoleSpy.mockRestore();
   });
+
+  it("validates empty origin and oversized payload instead of silently disabling or clamping", () => {
+    const onSubmit = vi.fn();
+    render(
+      <ControlBar
+        origin={{ name: "" }}
+        destination={{ name: "Buffalo, NY" }}
+        departureUtc="2026-12-08T11:00:00Z"
+        loadWeightLbs={42000}
+        intervalMiles={25}
+        loading={false}
+        onOriginChange={vi.fn()}
+        onDestinationChange={vi.fn()}
+        onSwapLocations={vi.fn()}
+        onDepartureChange={vi.fn()}
+        onLoadWeightChange={vi.fn()}
+        onIntervalChange={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const calcBtn = screen.getByRole("button", { name: /Calculate Routes/i });
+    expect(calcBtn).not.toBeDisabled();
+    fireEvent.click(calcBtn);
+    expect(screen.getByText(/Enter an origin/i)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    const payloadInput = screen.getByLabelText(/Payload/i) as HTMLInputElement;
+    fireEvent.focus(payloadInput);
+    fireEvent.change(payloadInput, { target: { value: "abc" } });
+    expect(payloadInput.value).toBe("");
+    fireEvent.change(payloadInput, { target: { value: "999999" } });
+    expect(screen.getByText(/Max 200,000 lb/i)).toBeInTheDocument();
+  });
+
+  it("shows Outdated banner when inputs change and toggles collapsible Legend", () => {
+    render(
+      <div>
+        <RouteComparisonTable
+          routes={MOCK_ROUTES}
+          selectedRouteId="r1"
+          originName="Trenton, NJ"
+          destinationName="Buffalo, NY"
+          intervalMiles={25}
+          isStale={true}
+          loading={false}
+          onSelectRoute={vi.fn()}
+        />
+        <RouteMap
+          routes={MOCK_ROUTES}
+          selectedRouteId="r1"
+          selectedCheckpoint={null}
+          originName="Trenton, NJ"
+          destinationName="Buffalo, NY"
+          heatmapFrames={[]}
+          hourOffset={0}
+          isPlaying={false}
+          onTogglePlay={vi.fn()}
+          onHourChange={vi.fn()}
+          onSelectRoute={vi.fn()}
+          onSelectCheckpoint={vi.fn()}
+        />
+      </div>,
+    );
+
+    expect(screen.getByText(/Outdated — inputs changed/i)).toBeInTheDocument();
+    const legendBtn = screen.getByRole("button", { name: /Route Weather \(Next 48h\)/i });
+    expect(screen.getByText(/minimal weather impact/i)).toBeInTheDocument();
+    fireEvent.click(legendBtn);
+    expect(screen.queryByText(/minimal weather impact/i)).not.toBeInTheDocument();
+  });
 });

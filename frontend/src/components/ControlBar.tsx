@@ -15,11 +15,14 @@ import {
 } from "../lib/format";
 import type { CheckpointInterval, GeocodeResult, LocationValue } from "../types/routing";
 
+const MAX_PAYLOAD_LBS = 200000;
+
 interface LocationInputProps {
   id: string;
   label: string;
   value: LocationValue;
   placeholder: string;
+  error?: string;
   onChange: (next: LocationValue) => void;
 }
 
@@ -28,6 +31,7 @@ function LocationField({
   label,
   value,
   placeholder,
+  error,
   onChange,
 }: LocationInputProps) {
   const [text, setText] = useState(value.name);
@@ -62,12 +66,12 @@ function LocationField({
 
   return (
     <div ref={containerRef} className="relative flex flex-col gap-1 min-w-0">
-      <label htmlFor={id} className="text-[11px] font-medium text-slate-600">
+      <label htmlFor={id} className="text-xs font-semibold text-slate-700">
         {label}
       </label>
       <div className="relative flex items-center">
         <MapPin
-          className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-500"
+          className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-600"
           aria-hidden="true"
         />
         <input
@@ -76,13 +80,19 @@ function LocationField({
           value={text}
           placeholder={placeholder}
           autoComplete="off"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
           onFocus={() => setFocused(true)}
           onChange={(e) => {
             const v = e.target.value;
             setText(v);
             onChange({ name: v });
           }}
-          className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-7 text-[13px] font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#1D5FD1] focus:outline-none focus:ring-2 focus:ring-[#1D5FD1]/20"
+          className={`h-9 w-full rounded-lg border bg-white pl-8 pr-7 text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 ${
+            error
+              ? "border-red-500 focus:border-red-600 focus:ring-red-200"
+              : "border-slate-300 focus:border-[#1D5FD1] focus:ring-[#1D5FD1]/20"
+          }`}
         />
         {text && (
           <button
@@ -93,7 +103,7 @@ function LocationField({
               onChange({ name: "" });
               clearResults();
             }}
-            className="absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            className="absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -113,7 +123,7 @@ function LocationField({
                 onClick={() => handleSelect(item)}
                 className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-slate-700 hover:bg-blue-50 hover:text-[#1D5FD1]"
               >
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                 <span className="truncate font-medium">{item.label}</span>
               </button>
             </li>
@@ -156,46 +166,108 @@ export function ControlBar({
   onSubmit,
 }: ControlBarProps) {
   const [editingDate, setEditingDate] = useState(false);
-  const [weightInput, setWeightInput] = useState(String(loadWeightLbs));
+  const [weightFocused, setWeightFocused] = useState(false);
+  const [weightDigits, setWeightDigits] = useState(String(loadWeightLbs));
+  const [submittedErrors, setSubmittedErrors] = useState<{
+    origin?: string;
+    destination?: string;
+  }>({});
 
   useEffect(() => {
-    setWeightInput(new Intl.NumberFormat("en-US").format(loadWeightLbs));
-  }, [loadWeightLbs]);
+    if (!weightFocused) {
+      setWeightDigits(String(loadWeightLbs));
+    }
+  }, [loadWeightLbs, weightFocused]);
+
+  const numericWeight = weightDigits ? Number(weightDigits) : 0;
+  const weightError =
+    weightDigits.length === 0
+      ? "Enter payload weight"
+      : numericWeight > MAX_PAYLOAD_LBS
+        ? "Max 200,000 lb"
+        : undefined;
+
+  const originError =
+    submittedErrors.origin && !origin.name.trim() ? submittedErrors.origin : undefined;
+  const destError =
+    submittedErrors.destination && !destination.name.trim()
+      ? submittedErrors.destination
+      : undefined;
 
   const intervals: CheckpointInterval[] = [10, 25, 50];
 
-  const handleWeightBlur = () => {
-    const numeric = Number(weightInput.replace(/[^0-9]/g, ""));
-    const clamped = Number.isFinite(numeric)
-      ? Math.min(200000, Math.max(0, numeric))
-      : 42000;
-    onLoadWeightChange(clamped);
-    setWeightInput(new Intl.NumberFormat("en-US").format(clamped));
+  const handleWeightChange = (raw: string) => {
+    const digitsOnly = raw.replace(/[^0-9]/g, "");
+    setWeightDigits(digitsOnly);
+    if (digitsOnly.length > 0) {
+      const val = Number(digitsOnly);
+      if (Number.isFinite(val) && val <= MAX_PAYLOAD_LBS) {
+        onLoadWeightChange(val);
+      }
+    }
   };
+
+  const handleWeightBlur = () => {
+    setWeightFocused(false);
+    if (weightDigits.length > 0) {
+      const val = Number(weightDigits);
+      if (Number.isFinite(val) && val <= MAX_PAYLOAD_LBS) {
+        onLoadWeightChange(val);
+      }
+    }
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors: { origin?: string; destination?: string } = {};
+    if (!origin.name.trim()) nextErrors.origin = "Enter an origin";
+    if (!destination.name.trim()) nextErrors.destination = "Enter a destination";
+
+    if (nextErrors.origin || nextErrors.destination || weightError) {
+      setSubmittedErrors(nextErrors);
+      return;
+    }
+
+    setSubmittedErrors({});
+    onSubmit();
+  };
+
+  const displayWeightValue = weightFocused
+    ? weightDigits
+    : weightError
+      ? weightDigits
+      : new Intl.NumberFormat("en-US").format(loadWeightLbs);
+
+  const activeWeightForRule = Number.isFinite(numericWeight) ? numericWeight : loadWeightLbs;
 
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSubmit();
-      }}
+      onSubmit={handleFormSubmit}
+      noValidate
       className="border-b border-slate-200 bg-[#F8FAFC] px-4 py-2.5 sm:px-6"
     >
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-end gap-2.5 lg:flex-nowrap">
         {/* Origin + Swap + Destination */}
-        <div className="grid w-full grid-cols-[1fr_auto_1fr] items-end gap-1.5 lg:w-[40%] lg:min-w-[380px]">
+        <div className="grid w-full grid-cols-[1fr_auto_1fr] items-end gap-1.5 lg:w-[39%] lg:min-w-[370px]">
           <LocationField
             id="origin-input"
             label="Origin"
             value={origin}
             placeholder="e.g., Trenton, NJ"
-            onChange={onOriginChange}
+            error={originError}
+            onChange={(next) => {
+              onOriginChange(next);
+              if (next.name.trim() && submittedErrors.origin) {
+                setSubmittedErrors((prev) => ({ ...prev, origin: undefined }));
+              }
+            }}
           />
           <button
             type="button"
             onClick={onSwapLocations}
+            title="Swap origin and destination"
             aria-label="Swap origin and destination"
-            className="mb-0.5 flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            className="mb-0.5 flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
           </button>
@@ -204,7 +276,13 @@ export function ControlBar({
             label="Destination"
             value={destination}
             placeholder="e.g., Buffalo, NY"
-            onChange={onDestinationChange}
+            error={destError}
+            onChange={(next) => {
+              onDestinationChange(next);
+              if (next.name.trim() && submittedErrors.destination) {
+                setSubmittedErrors((prev) => ({ ...prev, destination: undefined }));
+              }
+            }}
           />
         </div>
 
@@ -212,7 +290,7 @@ export function ControlBar({
         <div className="relative flex min-w-[175px] flex-1 flex-col gap-1">
           <label
             htmlFor="departure-input"
-            className="text-[11px] font-medium text-slate-600"
+            className="text-xs font-semibold text-slate-700"
           >
             Departure (ET)
           </label>
@@ -234,10 +312,11 @@ export function ControlBar({
             <button
               id="departure-input"
               type="button"
+              title="Select departure date and time (Eastern Time)"
               onClick={() => setEditingDate(true)}
               className="flex h-9 w-full items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13px] font-medium text-slate-900 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
             >
-              <Calendar className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+              <Calendar className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
               <span className="truncate tabular-nums">
                 {formatEtMonthDayTime(departureUtc)} ET
               </span>
@@ -246,25 +325,25 @@ export function ControlBar({
         </div>
 
         {/* Payload */}
-        <div className="flex w-[156px] shrink-0 flex-col gap-1">
+        <div className="flex w-[166px] shrink-0 flex-col gap-1">
           <div className="flex items-center justify-between gap-1">
             <label
               htmlFor="payload-input"
-              className="text-[11px] font-medium text-slate-600"
+              className="text-xs font-semibold text-slate-700"
             >
               Payload
             </label>
-            {loadWeightLbs > 40000 ? (
+            {activeWeightForRule > 40000 && activeWeightForRule <= MAX_PAYLOAD_LBS ? (
               <span
                 title="Load rule active: 35–44 mph wind elevates to Severe; 45–54 mph elevates to No Travel"
-                className="rounded bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800"
+                className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
               >
                 &gt;40k rule
               </span>
-            ) : loadWeightLbs > 30000 ? (
+            ) : activeWeightForRule > 30000 && activeWeightForRule <= MAX_PAYLOAD_LBS ? (
               <span
                 title="Load rule active: 45–54 mph wind elevates to No Travel"
-                className="rounded bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800"
+                className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
               >
                 &gt;30k rule
               </span>
@@ -272,25 +351,26 @@ export function ControlBar({
           </div>
           <div className="relative flex items-center">
             <Truck
-              className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-500"
+              className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-600"
               aria-hidden="true"
             />
             <input
               id="payload-input"
               type="text"
               inputMode="numeric"
-              value={weightInput}
-              onFocus={() => setWeightInput(String(loadWeightLbs))}
-              onChange={(e) => setWeightInput(e.target.value)}
+              aria-invalid={Boolean(weightError)}
+              aria-describedby={weightError ? "payload-error" : undefined}
+              value={displayWeightValue}
+              onFocus={() => setWeightFocused(true)}
+              onChange={(e) => handleWeightChange(e.target.value)}
               onBlur={handleWeightBlur}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  handleWeightBlur();
-                }
-              }}
-              className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-7 text-[13px] font-medium text-slate-900 tabular-nums focus:border-[#1D5FD1] focus:outline-none focus:ring-2 focus:ring-[#1D5FD1]/20"
+              className={`h-9 w-full rounded-lg border bg-white pl-8 pr-7 text-[13px] font-medium text-slate-900 tabular-nums focus:outline-none focus:ring-2 ${
+                weightError
+                  ? "border-red-500 focus:border-red-600 focus:ring-red-200"
+                  : "border-slate-300 focus:border-[#1D5FD1] focus:ring-[#1D5FD1]/20"
+              }`}
             />
-            <span className="pointer-events-none absolute right-2.5 text-xs font-medium text-slate-500">
+            <span className="pointer-events-none absolute right-2.5 text-xs font-medium text-slate-600">
               lb
             </span>
           </div>
@@ -298,7 +378,7 @@ export function ControlBar({
 
         {/* Checkpoint interval segmented control */}
         <div className="flex shrink-0 flex-col gap-1">
-          <span className="text-[11px] font-medium text-slate-600">
+          <span className="text-xs font-semibold text-slate-700">
             Checkpoint every
           </span>
           <div
@@ -329,16 +409,28 @@ export function ControlBar({
           </div>
         </div>
 
-        {/* Calculate Routes button */}
+        {/* Calculate Routes button (never silently disabled on missing inputs) */}
         <button
           type="submit"
-          disabled={loading || !origin.name.trim() || !destination.name.trim()}
-          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#1D5FD1] px-4 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#174EB0] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-1"
+          disabled={loading}
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#1D5FD1] px-4 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#174EB0] disabled:cursor-wait disabled:bg-slate-600 disabled:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-1"
         >
           <RouteIcon className="h-4 w-4" aria-hidden="true" />
           <span>{loading ? "Calculating..." : "Calculate Routes"}</span>
         </button>
       </div>
+
+      {/* Inline validation error strip so the input row alignment never shifts */}
+      {(originError || destError || weightError) && (
+        <div
+          role="alert"
+          className="mx-auto mt-1.5 flex max-w-[1440px] flex-wrap items-center gap-4 text-xs font-semibold text-red-700"
+        >
+          {originError && <span id="origin-input-error">{originError}</span>}
+          {destError && <span id="destination-input-error">{destError}</span>}
+          {weightError && <span id="payload-error">{weightError}</span>}
+        </div>
+      )}
     </form>
   );
 }

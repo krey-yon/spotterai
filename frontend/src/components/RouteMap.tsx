@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-import { Minus, Pause, Play, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Minus, Pause, Play, Plus } from "lucide-react";
 import { formatEtMonthDayTime } from "../lib/format";
 import { RISK_LEGEND_ITEMS } from "../lib/risk";
 import type { Checkpoint, HeatmapFrame, RouteOption } from "../types/routing";
@@ -169,6 +169,7 @@ export function RouteMap({
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const [mapReady, setMapReady] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(true);
   const [webglFallback, setWebglFallback] = useState<boolean>(() => !isWebGLAvailable());
   const [fallbackReason, setFallbackReason] = useState<string>("");
 
@@ -662,6 +663,7 @@ export function RouteMap({
 
         <select
           aria-label="Select forecast hour"
+          title="Select forecast overlay hour (0–48h)"
           value={hourOffset}
           onChange={(e) => onHourChange(Number(e.target.value))}
           className="h-7 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 tabular-nums focus:border-[#1D5FD1] focus:outline-none focus:ring-2 focus:ring-[#1D5FD1]/20"
@@ -679,7 +681,7 @@ export function RouteMap({
 
         <span
           title="Forecast slider updates the weather overlay only; route risk scores stay locked to each checkpoint's truck ETA."
-          className="hidden sm:inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-[10.5px] font-medium text-slate-600"
+          className="hidden sm:inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700"
         >
           Scores @ truck ETA
         </span>
@@ -707,30 +709,52 @@ export function RouteMap({
         </div>
       )}
 
-      {/* Bottom-left Route Weather legend matching reference */}
-      <div className="absolute bottom-3 left-3 z-10 w-fit min-w-[296px] rounded-xl border border-slate-200/90 bg-white/95 p-3 shadow-md backdrop-blur-xs">
-        <h3 className="mb-2 text-[12.5px] font-bold text-slate-900">
-          Route Weather (Next 48h)
-        </h3>
-        <ul className="space-y-1.5">
-          {RISK_LEGEND_ITEMS.map((item) => (
-            <li
-              key={item.slug}
-              className="flex items-center gap-2 whitespace-nowrap text-[11.5px]"
-            >
-              <span
-                className="h-2.5 w-6 shrink-0 rounded-full"
-                style={{ backgroundColor: item.color }}
-                aria-hidden="true"
-              />
-              <span className="text-slate-700">
-                <strong className="font-semibold text-slate-900">{item.label}</strong>
-                {" — "}
-                {item.description}
-              </span>
-            </li>
-          ))}
-        </ul>
+      {/* Bottom-left collapsible Route Weather legend */}
+      <div className="absolute bottom-3 left-3 z-10 w-fit rounded-xl border border-slate-200/90 bg-white/95 shadow-md backdrop-blur-xs">
+        <button
+          type="button"
+          onClick={() => setLegendOpen((prev) => !prev)}
+          aria-expanded={legendOpen}
+          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs font-bold text-slate-900 hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] ${
+            legendOpen ? "rounded-t-xl border-b border-slate-100" : "rounded-xl"
+          }`}
+        >
+          <span>Route Weather (Next 48h)</span>
+          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-slate-600">
+            {legendOpen ? (
+              <>
+                <span>Hide</span>
+                <ChevronDown className="h-3.5 w-3.5" />
+              </>
+            ) : (
+              <>
+                <span>Show</span>
+                <ChevronUp className="h-3.5 w-3.5" />
+              </>
+            )}
+          </span>
+        </button>
+        {legendOpen && (
+          <ul className="space-y-1.5 p-3 pt-2">
+            {RISK_LEGEND_ITEMS.map((item) => (
+              <li
+                key={item.slug}
+                className="flex items-center gap-2 whitespace-nowrap text-xs"
+              >
+                <span
+                  className="h-2.5 w-6 shrink-0 rounded-full"
+                  style={{ backgroundColor: item.color }}
+                  aria-hidden="true"
+                />
+                <span className="text-slate-700">
+                  <strong className="font-semibold text-slate-900">{item.label}</strong>
+                  {" — "}
+                  {item.description}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

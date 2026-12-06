@@ -138,6 +138,15 @@ export function App() {
   const displayOrigin = data?.origin.name ?? origin.name;
   const displayDest = data?.destination.name ?? destination.name;
 
+  const isStale = Boolean(
+    data &&
+      !loading &&
+      (origin.name.trim().toLowerCase() !== data.origin.name.trim().toLowerCase() ||
+        destination.name.trim().toLowerCase() !== data.destination.name.trim().toLowerCase() ||
+        Math.round(loadWeightLbs) !== Math.round(data.load_weight_lbs) ||
+        new Date(departureUtc).getTime() !== new Date(data.departure_utc).getTime()),
+  );
+
   return (
     <div className="min-h-screen bg-[#F3F6FA] text-slate-900">
       <TopBar
@@ -248,6 +257,7 @@ export function App() {
               intervalMiles={intervalMiles}
               routesRequested={data?.routes_requested}
               routesReturned={data?.routes_returned}
+              isStale={isStale}
               loading={loading}
               onSelectRoute={(routeId) => {
                 setSelectedRouteId(routeId);

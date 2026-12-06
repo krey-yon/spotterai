@@ -88,20 +88,26 @@ export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
         </h1>
       </div>
 
-      <div ref={menuRef} className="relative flex items-center gap-2">
+      <div ref={menuRef} className="relative flex items-center gap-2.5">
+        {mode === "demo" && (
+          <span className="hidden sm:inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+            Synthetic winter storm replay · not live weather
+          </span>
+        )}
         <button
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
+          title="Switch between Demo replay and free Live API (OSRM + Open-Meteo) or choose a preset lane"
           className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-1 ${
             mode === "demo"
-              ? "border-slate-200/90 bg-[#EBF0F6] text-slate-700 hover:bg-slate-200/80"
+              ? "border-slate-200/90 bg-[#EBF0F6] text-slate-800 hover:bg-slate-200/80"
               : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
           }`}
         >
           <span>{mode === "demo" ? "Demo data" : "Live API"}</span>
-          <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+          <ChevronDown className="h-3.5 w-3.5 opacity-75" />
         </button>
 
         {menuOpen && (

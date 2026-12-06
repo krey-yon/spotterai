@@ -37,6 +37,7 @@ export function CheckpointDetailPanel({
   onSelectCheckpoint,
 }: CheckpointDetailPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [expandedAll, setExpandedAll] = useState(false);
   const rowRefs = useRef<Record<number, HTMLTableRowElement | null>>({});
 
   if (!route) return null;
@@ -99,16 +100,27 @@ export function CheckpointDetailPanel({
           )}
         </button>
 
-        {worstStretch && (
-          <button
-            type="button"
-            onClick={handleJumpToWorstStretch}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
-          >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-            <span>Jump to worst stretch</span>
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!collapsed && route.checkpoints.length > 8 && (
+            <button
+              type="button"
+              onClick={() => setExpandedAll((prev) => !prev)}
+              className="inline-flex shrink-0 items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            >
+              {expandedAll ? "Compact" : "Expand all"}
+            </button>
+          )}
+          {worstStretch && (
+            <button
+              type="button"
+              onClick={handleJumpToWorstStretch}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>Jump to worst stretch</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {!collapsed && worstStretch && (
@@ -142,14 +154,14 @@ export function CheckpointDetailPanel({
       )}
 
       {!collapsed && (
-        <div className="max-h-[340px] overflow-auto">
+        <div className={expandedAll ? "overflow-x-auto" : "max-h-[340px] overflow-auto"}>
           <table className="w-full border-collapse text-left">
             <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
-              <tr className="border-b border-slate-200 text-[11.5px] font-semibold text-slate-600">
+              <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
                 <th className="py-2 pl-4 pr-1.5 w-8">#</th>
                 <th className="py-2 px-1.5">
                   Checkpoint{" "}
-                  <span className="font-normal text-slate-500">
+                  <span className="font-normal text-slate-600">
                     (≈ every {intervalMiles} mi)
                   </span>
                 </th>
@@ -159,7 +171,7 @@ export function CheckpointDetailPanel({
                 <th className="py-2 pl-1.5 pr-4 text-right">Wind (mph)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-[12.5px]">
+            <tbody className="divide-y divide-slate-100 text-[13px]">
               {route.checkpoints.map((cp, idx) => {
                 const isFirst = idx === 0;
                 const isLast = idx === lastIdx;

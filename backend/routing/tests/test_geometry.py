@@ -100,3 +100,20 @@ def test_dst_fallback_night_keeps_monotonic_utc_etas() -> None:
     etas = [datetime.fromisoformat(cp["eta_utc"]) for cp in cps]
     assert etas == sorted(etas)
     assert etas[-1] - etas[0] == timedelta(seconds=10800)
+
+
+def test_duplicate_interior_checkpoint_labels_get_mileposts() -> None:
+    coords = [[-74.7429, 40.2171], [-76.0, 41.2], [-78.8784, 42.8864]]
+    dep = datetime(2026, 12, 8, 11, 0, tzinfo=UTC)
+    markers = [(50.0, "I-81 / Pottsville"), (75.0, "I-81 / Pottsville")]
+    cps = sample_route_checkpoints(
+        coords,
+        total_duration_seconds=7200,
+        interval_miles=25,
+        departure_dt=dep,
+        step_markers=markers,
+        reported_distance_miles=100.0,
+    )
+    labels = [cp["label"] for cp in cps]
+    assert len(labels) == len(set(labels))
+    assert any("I-81 / Pottsville (MP " in lbl for lbl in labels)
