@@ -76,8 +76,31 @@ export function App() {
     ...overrides,
   });
 
+  const isDefaultDemoCorridor = (orig: LocationValue, dest: LocationValue) => {
+    const o = orig.name.trim().toLowerCase();
+    const d = dest.name.trim().toLowerCase();
+    return (
+      (o === "trenton, nj" && d === "buffalo, ny") ||
+      (o === "buffalo, ny" && d === "trenton, nj")
+    );
+  };
+
   const handleCalculate = (overrides?: Partial<AnalyzeRoutesPayload>) => {
-    void runAnalysis(buildPayload(overrides));
+    const nextOrigin = (overrides?.origin as LocationValue | undefined) ?? origin;
+    const nextDest = (overrides?.destination as LocationValue | undefined) ?? destination;
+    let nextMode = overrides?.mode ?? mode;
+
+    // Auto-switch to free Live API when custom cities are entered from Demo mode
+    if (
+      overrides?.mode === undefined &&
+      nextMode === "demo" &&
+      !isDefaultDemoCorridor(nextOrigin, nextDest)
+    ) {
+      nextMode = "live";
+      setMode("live");
+    }
+
+    void runAnalysis(buildPayload({ ...overrides, mode: nextMode }));
   };
 
   const handleSwap = () => {

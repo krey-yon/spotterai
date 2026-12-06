@@ -376,7 +376,15 @@ export function FallbackCorridorMap({
             ETA: <strong>{formatEtMonthDayTime(selectedCheckpoint.eta_utc)} ET</strong> ·{" "}
             {selectedCheckpoint.distance_miles.toFixed(0)} mi
           </p>
-          <div className="mt-1 flex gap-3 tabular-nums">
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+            <span>
+              Rain:{" "}
+              <strong>
+                {selectedCheckpoint.rain_in_hr !== null
+                  ? `${selectedCheckpoint.rain_in_hr.toFixed(2)} in/hr`
+                  : "Unknown"}
+              </strong>
+            </span>
             <span>
               Snow:{" "}
               <strong>

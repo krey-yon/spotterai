@@ -47,6 +47,13 @@ export function formatSnowOrDash(snowInHr: number | null, isEndpoint: boolean): 
   return snowInHr.toFixed(1);
 }
 
+export function formatRainOrDash(rainInHr: number | null, isEndpoint: boolean): string {
+  if (rainInHr === null || rainInHr === undefined) return "?";
+  if (isEndpoint && rainInHr < 0.01) return "—";
+  if (rainInHr < 0.01) return "0.00";
+  return rainInHr.toFixed(2);
+}
+
 export function toEtLocalInputValue(isoUtc: string): string {
   const date = new Date(isoUtc);
   if (Number.isNaN(date.getTime())) return "2026-12-08T06:00";

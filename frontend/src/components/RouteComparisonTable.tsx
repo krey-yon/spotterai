@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Info } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Info, Loader2 } from "lucide-react";
 import { formatDuration, formatEtTimeOnly } from "../lib/format";
 import type { CheckpointInterval, RouteOption } from "../types/routing";
 
-type SortColumn = "recommended" | "severe" | "high" | "duration";
+type SortColumn = "recommended" | "severe" | "high" | "avg_risk" | "duration";
 type SortDirection = "asc" | "desc";
 
 interface RouteComparisonTableProps {
@@ -53,6 +53,8 @@ export function RouteComparisonTable({
         diff = a.summary.severe_miles - b.summary.severe_miles;
       } else if (sortCol === "high") {
         diff = a.summary.high_miles - b.summary.high_miles;
+      } else if (sortCol === "avg_risk") {
+        diff = a.summary.average_risk - b.summary.average_risk;
       } else if (sortCol === "duration") {
         diff = a.summary.duration_seconds - b.summary.duration_seconds;
       }
@@ -122,7 +124,7 @@ export function RouteComparisonTable({
               <ol className="mt-1 list-decimal space-y-0.5 pl-4">
                 <li>Fewest No-Travel &amp; Severe miles</li>
                 <li>Fewest High-risk miles</li>
-                <li>Lowest average corridor risk</li>
+                <li>Lowest average corridor risk (0–4)</li>
                 <li>Shortest travel time</li>
               </ol>
             </div>
@@ -130,13 +132,24 @@ export function RouteComparisonTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      {loading && routes.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 border-b border-blue-100 bg-blue-50/80 px-4 py-1.5 text-xs font-medium text-[#1D5FD1]"
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          <span>Refreshing routes &amp; forecasts...</span>
+        </div>
+      )}
+
+      <div className={`overflow-x-auto transition-opacity ${loading && routes.length > 0 ? "opacity-65" : ""}`}>
         <table className="w-full border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/70 text-[11.5px] font-semibold text-slate-600">
-              <th className="py-2 pl-4 pr-2 w-8">#</th>
-              <th className="py-2 px-2">Route</th>
-              <th className="py-2 px-2 text-right">
+              <th className="py-2 pl-4 pr-1.5 w-7">#</th>
+              <th className="py-2 px-1.5">Route</th>
+              <th className="py-2 px-1.5 text-right whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => toggleSort("severe")}
@@ -146,7 +159,7 @@ export function RouteComparisonTable({
                   <SortIcon col="severe" />
                 </button>
               </th>
-              <th className="py-2 px-2 text-right">
+              <th className="py-2 px-1.5 text-right whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => toggleSort("high")}
@@ -156,7 +169,18 @@ export function RouteComparisonTable({
                   <SortIcon col="high" />
                 </button>
               </th>
-              <th className="py-2 pl-2 pr-4 text-right">
+              <th className="py-2 px-1.5 text-right whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => toggleSort("avg_risk")}
+                  title="Distance-weighted average risk score (0.00 = Low, 4.00 = No Travel)"
+                  className="inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline"
+                >
+                  <span>Avg risk</span>
+                  <SortIcon col="avg_risk" />
+                </button>
+              </th>
+              <th className="py-2 pl-1.5 pr-4 text-right whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => toggleSort("duration")}
@@ -168,12 +192,15 @@ export function RouteComparisonTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-[13px]">
+          <tbody className="divide-y divide-slate-100 text-[12.5px]">
             {sortedRoutes.map((route) => {
               const selected = route.id === selectedRouteId;
               const lastCp = route.checkpoints[route.checkpoints.length - 1];
               const etaLabel = lastCp ? `${formatEtTimeOnly(lastCp.eta_utc)} ET` : "—";
               const durLabel = formatDuration(route.duration_seconds);
+              const loadRuleCount =
+                route.summary.load_override_count ??
+                route.checkpoints.filter((c) => c.load_override_applied).length;
 
               return (
                 <tr
@@ -185,7 +212,7 @@ export function RouteComparisonTable({
                       : "bg-white hover:bg-slate-50"
                   }`}
                 >
-                  <td className="py-2.5 pl-4 pr-2 align-middle">
+                  <td className="py-2.5 pl-4 pr-1.5 align-middle">
                     <input
                       type="radio"
                       name="selected-route"
@@ -195,19 +222,27 @@ export function RouteComparisonTable({
                       className="h-4 w-4 cursor-pointer accent-[#1D5FD1]"
                     />
                   </td>
-                  <td className="py-2.5 px-2 align-middle">
-                    <div className="flex items-center gap-2.5">
+                  <td className="py-2.5 px-1.5 align-middle">
+                    <div className="flex items-center gap-2">
                       <span
-                        className="inline-flex min-w-[32px] items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-bold text-white"
+                        className="inline-flex min-w-[30px] items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-bold text-white"
                         style={{ backgroundColor: route.badge_color }}
                       >
                         {route.code}
                       </span>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-bold text-slate-900">
                             {route.role_title}
                           </span>
+                          {loadRuleCount > 0 && (
+                            <span
+                              title={`${loadRuleCount} checkpoint(s) elevated by payload wind rule`}
+                              className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                            >
+                              Load rule
+                            </span>
+                          )}
                           {route.summary.has_no_travel && (
                             <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                               No Travel (rule) {Math.round(route.summary.no_travel_miles)} mi
@@ -225,13 +260,16 @@ export function RouteComparisonTable({
                       </div>
                     </div>
                   </td>
-                  <td className="py-2.5 px-2 text-right font-semibold tabular-nums text-slate-900">
+                  <td className="py-2.5 px-1.5 text-right font-semibold tabular-nums text-slate-900">
                     {Math.round(route.summary.severe_miles)}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-semibold tabular-nums text-slate-900">
+                  <td className="py-2.5 px-1.5 text-right font-semibold tabular-nums text-slate-900">
                     {Math.round(route.summary.high_miles)}
                   </td>
-                  <td className="py-2.5 pl-2 pr-4 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                  <td className="py-2.5 px-1.5 text-right font-medium tabular-nums text-slate-700">
+                    {route.summary.average_risk.toFixed(2)}
+                  </td>
+                  <td className="py-2.5 pl-1.5 pr-4 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
                     {etaLabel}{" "}
                     <span className="font-normal text-slate-600">({durLabel})</span>
                   </td>

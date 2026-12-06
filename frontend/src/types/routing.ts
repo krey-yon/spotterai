@@ -64,6 +64,7 @@ export interface RouteSummary {
   max_risk_score: number;
   max_risk_level: RiskSlug;
   has_no_travel: boolean;
+  load_override_count?: number;
   duration_seconds: number;
   worst_stretch?: WorstStretch | null;
 }

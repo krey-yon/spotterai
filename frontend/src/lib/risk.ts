@@ -9,31 +9,31 @@ export const RISK_LEGEND_ITEMS: Array<{
   {
     slug: "low",
     label: "Low",
-    description: "minimal winter impact",
+    description: "minimal weather impact",
     color: "#7DD3FC",
   },
   {
     slug: "moderate",
     label: "Moderate",
-    description: "slick spots, reduced traction",
+    description: "light rain/snow or 25–34 mph wind",
     color: "#3B6EF6",
   },
   {
     slug: "high",
     label: "High",
-    description: "accumulating snow, hazardous",
+    description: "heavy rain/snow or 35–44 mph wind",
     color: "#9333EA",
   },
   {
     slug: "severe",
     label: "Severe",
-    description: "heavy snow / whiteout risk",
+    description: "storm hazard or >40k lb wind rule",
     color: "#C93B3B",
   },
   {
     slug: "no_travel",
     label: "No travel",
-    description: "weather/load rule limit",
+    description: "extreme weather or load rule limit",
     color: "#475569",
   },
 ];

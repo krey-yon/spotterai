@@ -178,7 +178,7 @@ describe("Route Weather UI components", () => {
         intervalMiles={25}
         routesRequested={3}
         routesReturned={2}
-        loading={false}
+        loading={true}
         onSelectRoute={onSelectRoute}
       />,
     );
@@ -187,6 +187,8 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText("R3")).toBeInTheDocument();
     expect(screen.getByText(/Provider returned 2 of 3 requested/i)).toBeInTheDocument();
     expect(screen.getByText(/Est\. from 25-mi samples/i)).toBeInTheDocument();
+    expect(screen.getByText(/Refreshing routes & forecasts/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Avg risk/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Fastest"));
     expect(onSelectRoute).toHaveBeenCalledWith("r3");
@@ -235,6 +237,7 @@ describe("Route Weather UI components", () => {
     );
 
     expect(screen.getByText(/2 checkpoints/i)).toBeInTheDocument();
+    expect(screen.getByText(/Rain \(in\/hr\)/i)).toBeInTheDocument();
     const rowText = screen.getAllByText(/I-81 \/ MP 194/i)[1];
     fireEvent.click(rowText);
     expect(onSelectCheckpoint).toHaveBeenCalledWith(MOCK_ROUTES[0].checkpoints[1]);

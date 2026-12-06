@@ -291,6 +291,7 @@ def summarize_route_risk(
     moderate_miles = round(bucket_miles[RiskLevel.MODERATE], 1)
     low_miles = round(bucket_miles[RiskLevel.LOW], 1)
     unknown_miles = round(unknown_miles_raw, 1)
+    load_override_count = sum(1 for cp in checkpoints if cp.get("load_override_applied"))
 
     return {
         "no_travel_miles": no_travel_miles,
@@ -305,6 +306,7 @@ def summarize_route_risk(
         "max_risk_score": max_score,
         "max_risk_level": RiskLevel(max_score).slug if known_miles_raw > 0 else "unknown",
         "has_no_travel": bucket_miles[RiskLevel.NO_TRAVEL] > 0.0,
+        "load_override_count": load_override_count,
         "duration_seconds": round(float(duration_seconds)),
         "worst_stretch": compute_worst_stretch(checkpoints),
     }

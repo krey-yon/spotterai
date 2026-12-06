@@ -288,6 +288,7 @@ class TestVoronoiAndRanking:
             },
         ]
         summary = summarize_route_risk(cps, 412.0, 23520)
+        assert summary["load_override_count"] == 2
         ws = summary["worst_stretch"]
         assert ws is not None
         assert ws["checkpoint_index"] == 3

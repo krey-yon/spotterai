@@ -13,6 +13,7 @@ import {
   formatDuration,
   formatEtMonthDayTime,
   formatEtTimeOnly,
+  formatRainOrDash,
   formatSnowOrDash,
 } from "../lib/format";
 import { isElevatedRisk } from "../lib/risk";
@@ -152,9 +153,10 @@ export function CheckpointDetailPanel({
                     (≈ every {intervalMiles} mi)
                   </span>
                 </th>
-                <th className="py-2 px-2">ETA (ET)</th>
-                <th className="py-2 px-2 text-right">Snow (in/hr)</th>
-                <th className="py-2 pl-2 pr-4 text-right">Wind (mph)</th>
+                <th className="py-2 px-1.5">ETA (ET)</th>
+                <th className="py-2 px-1.5 text-right">Rain (in/hr)</th>
+                <th className="py-2 px-1.5 text-right">Snow (in/hr)</th>
+                <th className="py-2 pl-1.5 pr-4 text-right">Wind (mph)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-[12.5px]">
@@ -215,7 +217,7 @@ export function CheckpointDetailPanel({
                       </div>
                     </td>
                     <td className="py-2 px-1.5 align-middle">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={
                             isFirst || isLast || elevated
@@ -225,6 +227,14 @@ export function CheckpointDetailPanel({
                         >
                           {cp.label}
                         </span>
+                        {elevated && (
+                          <span
+                            className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+                            style={{ backgroundColor: cp.risk_color }}
+                          >
+                            {cp.risk_label}
+                          </span>
+                        )}
                         {cp.risk_level === "unknown" && (
                           <span className="rounded bg-slate-200 px-1 py-0.5 text-[10px] font-semibold text-slate-700">
                             Unknown
@@ -240,7 +250,7 @@ export function CheckpointDetailPanel({
                         )}
                       </div>
                     </td>
-                    <td className="py-2 px-2 align-middle tabular-nums text-slate-700 whitespace-nowrap">
+                    <td className="py-2 px-1.5 align-middle tabular-nums text-slate-700 whitespace-nowrap">
                       {isFirst ? (
                         <span className="font-medium text-slate-900">
                           {formatEtMonthDayTime(cp.eta_utc)}
@@ -253,15 +263,13 @@ export function CheckpointDetailPanel({
                         formatEtTimeOnly(cp.eta_utc)
                       )}
                     </td>
-                    <td className="py-2 px-2 text-right align-middle tabular-nums text-slate-800">
-                      <span>{formatSnowOrDash(cp.snow_in_hr, isFirst || isLast)}</span>
-                      {cp.rain_in_hr !== null && cp.rain_in_hr >= 0.1 && (
-                        <span className="ml-1 text-[10.5px] text-blue-600">
-                          ({cp.rain_in_hr.toFixed(2)}r)
-                        </span>
-                      )}
+                    <td className="py-2 px-1.5 text-right align-middle tabular-nums text-slate-800">
+                      {formatRainOrDash(cp.rain_in_hr, isFirst || isLast)}
                     </td>
-                    <td className="py-2 pl-2 pr-4 text-right align-middle font-medium tabular-nums text-slate-800 whitespace-nowrap">
+                    <td className="py-2 px-1.5 text-right align-middle tabular-nums text-slate-800">
+                      {formatSnowOrDash(cp.snow_in_hr, isFirst || isLast)}
+                    </td>
+                    <td className="py-2 pl-1.5 pr-4 text-right align-middle font-medium tabular-nums text-slate-800 whitespace-nowrap">
                       {cp.wind_mph !== null
                         ? `${cp.wind_dir} ${Math.round(cp.wind_mph)}`
                         : "Unknown"}

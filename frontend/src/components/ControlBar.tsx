@@ -40,7 +40,7 @@ function LocationField({
 
   const { results, clearResults } = useGeocodeSearch(
     text,
-    focused && text !== value.name,
+    focused && value.lat === undefined && text.trim().length >= 2,
   );
 
   useEffect(() => {
@@ -246,13 +246,30 @@ export function ControlBar({
         </div>
 
         {/* Payload */}
-        <div className="flex w-[142px] shrink-0 flex-col gap-1">
-          <label
-            htmlFor="payload-input"
-            className="text-[11px] font-medium text-slate-600"
-          >
-            Payload
-          </label>
+        <div className="flex w-[156px] shrink-0 flex-col gap-1">
+          <div className="flex items-center justify-between gap-1">
+            <label
+              htmlFor="payload-input"
+              className="text-[11px] font-medium text-slate-600"
+            >
+              Payload
+            </label>
+            {loadWeightLbs > 40000 ? (
+              <span
+                title="Load rule active: 35–44 mph wind elevates to Severe; 45–54 mph elevates to No Travel"
+                className="rounded bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800"
+              >
+                &gt;40k rule
+              </span>
+            ) : loadWeightLbs > 30000 ? (
+              <span
+                title="Load rule active: 45–54 mph wind elevates to No Travel"
+                className="rounded bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800"
+              >
+                &gt;30k rule
+              </span>
+            ) : null}
+          </div>
           <div className="relative flex items-center">
             <Truck
               className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-500"

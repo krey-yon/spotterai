@@ -121,6 +121,7 @@ function createPopupHtml(cp: {
   reasons?: string[];
 }) {
   const snowText = cp.snow_in_hr !== null ? `${cp.snow_in_hr.toFixed(1)} in/hr` : "Unknown";
+  const rainText = cp.rain_in_hr !== null ? `${cp.rain_in_hr.toFixed(2)} in/hr` : "Unknown";
   const windText =
     cp.wind_mph !== null ? `${cp.wind_dir} ${Math.round(cp.wind_mph)} mph` : "Unknown";
   const reasonsHtml =
@@ -131,7 +132,7 @@ function createPopupHtml(cp: {
       : "";
 
   return `
-    <div style="min-width:215px;max-width:270px;font-size:12px;line-height:1.4;color:#0f172a;">
+    <div style="min-width:225px;max-width:280px;font-size:12px;line-height:1.4;color:#0f172a;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-right:18px;">
         <strong style="font-size:12.5px;">${cp.label}</strong>
         <span style="background:${cp.risk_color};color:#fff;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;">${cp.risk_label}</span>
@@ -139,15 +140,11 @@ function createPopupHtml(cp: {
       <div style="color:#475569;margin-bottom:4px;">
         ETA: <strong>${formatEtMonthDayTime(cp.eta_utc)} ET</strong> · ${cp.distance_miles.toFixed(0)} mi
       </div>
-      <div style="display:flex;gap:10px;font-variant-numeric:tabular-nums;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;font-variant-numeric:tabular-nums;">
+        <span>Rain: <strong>${rainText}</strong></span>
         <span>Snow: <strong>${snowText}</strong></span>
         <span>Wind: <strong>${windText}</strong></span>
       </div>
-      ${
-        cp.rain_in_hr !== null && cp.rain_in_hr >= 0.05
-          ? `<div style="margin-top:2px;">Rain: <strong>${cp.rain_in_hr.toFixed(2)}</strong> in/hr</div>`
-          : ""
-      }
       ${reasonsHtml}
     </div>
   `;
