@@ -1,0 +1,126 @@
+export type RiskSlug = "low" | "moderate" | "high" | "severe" | "no_travel";
+export type CheckpointInterval = 10 | 25 | 50;
+export type DataMode = "demo" | "live";
+
+export interface LocationValue {
+  name: string;
+  label?: string;
+  lng?: number;
+  lat?: number;
+}
+
+export interface GeocodeResult {
+  name: string;
+  label: string;
+  lng: number;
+  lat: number;
+}
+
+export interface Checkpoint {
+  index: number;
+  label: string;
+  lng: number;
+  lat: number;
+  distance_miles: number;
+  eta_utc: string;
+  elapsed_seconds: number;
+  wind_mph: number;
+  wind_dir: string;
+  rain_in_hr: number;
+  snow_in_hr: number;
+  temp_f: number | null;
+  risk_level: RiskSlug;
+  risk_label: string;
+  risk_score: number;
+  risk_color: string;
+  load_override_applied: boolean;
+  reasons: string[];
+}
+
+export interface RouteSummary {
+  no_travel_miles: number;
+  severe_miles: number;
+  high_miles: number;
+  moderate_miles: number;
+  low_miles: number;
+  average_risk: number;
+  max_risk_score: number;
+  max_risk_level: RiskSlug;
+  has_no_travel: boolean;
+  duration_seconds: number;
+}
+
+export interface RouteSegmentProperties {
+  risk_level: RiskSlug;
+  risk_score: number;
+  color: string;
+  checkpoint_index: number;
+}
+
+export interface RouteOption {
+  id: string;
+  code: string;
+  is_recommended: boolean;
+  is_fastest: boolean;
+  role_title: string;
+  role_subtitle: string;
+  badge_color: string;
+  distance_miles: number;
+  duration_seconds: number;
+  geometry: {
+    type: "LineString";
+    coordinates: [number, number][];
+  };
+  segments_geojson: {
+    type: "FeatureCollection";
+    features: Array<{
+      type: "Feature";
+      properties: RouteSegmentProperties;
+      geometry: {
+        type: "LineString";
+        coordinates: [number, number][];
+      };
+    }>;
+  };
+  checkpoints: Checkpoint[];
+  summary: RouteSummary;
+}
+
+export interface RecommendationBannerData {
+  recommended_code: string | null;
+  fastest_code?: string | null;
+  severity_status: "recommended" | "optimal" | "danger" | "unknown";
+  headline: string;
+  subheadline: string;
+  delta_minutes?: number;
+}
+
+// [lng, lat, intensity, risk_score, wind_mph, snow_in_hr, rain_in_hr]
+export type HeatmapPointTuple = [number, number, number, number, number, number, number];
+
+export interface HeatmapFrame {
+  hour_offset: number;
+  timestamp_utc: string;
+  points: HeatmapPointTuple[];
+}
+
+export interface AnalyzeRoutesResponse {
+  mode: DataMode;
+  origin: LocationValue & { lng: number; lat: number };
+  destination: LocationValue & { lng: number; lat: number };
+  departure_utc: string;
+  load_weight_lbs: number;
+  interval_miles: CheckpointInterval;
+  recommendation: RecommendationBannerData;
+  routes: RouteOption[];
+  heatmap_frames: HeatmapFrame[];
+}
+
+export interface AnalyzeRoutesPayload {
+  origin: LocationValue | string;
+  destination: LocationValue | string;
+  departure_time: string;
+  load_weight_lbs: number;
+  interval_miles: CheckpointInterval;
+  mode: DataMode;
+}

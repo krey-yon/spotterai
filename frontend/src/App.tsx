@@ -1,0 +1,234 @@
+import { useEffect, useState } from "react";
+import { AlertCircle, RefreshCw } from "lucide-react";
+import { CheckpointDetailPanel } from "./components/CheckpointDetailPanel";
+import { ControlBar } from "./components/ControlBar";
+import { RecommendationBanner } from "./components/RecommendationBanner";
+import { RouteComparisonTable } from "./components/RouteComparisonTable";
+import { RouteMap } from "./components/RouteMap";
+import { TopBar, type PresetLane } from "./components/TopBar";
+import { useForecastPlayer } from "./hooks/useForecastPlayer";
+import { useRouteAnalysis } from "./hooks/useRouteAnalysis";
+import type {
+  AnalyzeRoutesPayload,
+  Checkpoint,
+  CheckpointInterval,
+  DataMode,
+  LocationValue,
+} from "./types/routing";
+
+const INITIAL_ORIGIN: LocationValue = {
+  name: "Trenton, NJ",
+  lng: -74.7429,
+  lat: 40.2171,
+};
+
+const INITIAL_DESTINATION: LocationValue = {
+  name: "Buffalo, NY",
+  lng: -78.8784,
+  lat: 42.8864,
+};
+
+// Dec 8, 06:00 ET (EST = UTC-5) -> 11:00Z
+const INITIAL_DEPARTURE_UTC = "2026-12-08T11:00:00.000Z";
+
+export function App() {
+  const [mode, setMode] = useState<DataMode>("demo");
+  const [origin, setOrigin] = useState<LocationValue>(INITIAL_ORIGIN);
+  const [destination, setDestination] = useState<LocationValue>(INITIAL_DESTINATION);
+  const [departureUtc, setDepartureUtc] = useState<string>(INITIAL_DEPARTURE_UTC);
+  const [loadWeightLbs, setLoadWeightLbs] = useState<number>(42000);
+  const [intervalMiles, setIntervalMiles] = useState<CheckpointInterval>(25);
+
+  const [selectedRouteId, setSelectedRouteId] = useState<string>("");
+  const [selectedCheckpoint, setSelectedCheckpoint] = useState<Checkpoint | null>(
+    null,
+  );
+
+  const initialPayload: AnalyzeRoutesPayload = {
+    origin: INITIAL_ORIGIN,
+    destination: INITIAL_DESTINATION,
+    departure_time: INITIAL_DEPARTURE_UTC,
+    load_weight_lbs: 42000,
+    interval_miles: 25,
+    mode: "demo",
+  };
+
+  const { data, loading, error, runAnalysis } = useRouteAnalysis(initialPayload);
+  const { hourOffset, isPlaying, togglePlay, selectHour } = useForecastPlayer(6, 48);
+
+  useEffect(() => {
+    if (!data?.routes.length) return;
+    setSelectedRouteId((prev) => {
+      if (prev && data.routes.some((r) => r.id === prev)) return prev;
+      return data.routes[0].id;
+    });
+    setSelectedCheckpoint(null);
+  }, [data]);
+
+  const buildPayload = (overrides?: Partial<AnalyzeRoutesPayload>): AnalyzeRoutesPayload => ({
+    origin,
+    destination,
+    departure_time: departureUtc,
+    load_weight_lbs: loadWeightLbs,
+    interval_miles: intervalMiles,
+    mode,
+    ...overrides,
+  });
+
+  const handleCalculate = (overrides?: Partial<AnalyzeRoutesPayload>) => {
+    void runAnalysis(buildPayload(overrides));
+  };
+
+  const handleSwap = () => {
+    const nextOrig = destination;
+    const nextDest = origin;
+    setOrigin(nextOrig);
+    setDestination(nextDest);
+    handleCalculate({ origin: nextOrig, destination: nextDest });
+  };
+
+  const handleIntervalChange = (nextInterval: CheckpointInterval) => {
+    setIntervalMiles(nextInterval);
+    handleCalculate({ interval_miles: nextInterval });
+  };
+
+  const handleToggleMode = (nextMode: DataMode) => {
+    setMode(nextMode);
+    handleCalculate({ mode: nextMode });
+  };
+
+  const handleSelectLane = (lane: PresetLane) => {
+    setMode(lane.mode);
+    setOrigin(lane.origin);
+    setDestination(lane.destination);
+    handleCalculate({
+      mode: lane.mode,
+      origin: lane.origin,
+      destination: lane.destination,
+    });
+  };
+
+  const activeRoute =
+    data?.routes.find((r) => r.id === selectedRouteId) ?? data?.routes[0] ?? null;
+
+  const displayOrigin = data?.origin.name ?? origin.name;
+  const displayDest = data?.destination.name ?? destination.name;
+
+  return (
+    <div className="min-h-screen bg-[#F3F6FA] text-slate-900">
+      <TopBar
+        mode={mode}
+        onSelectMode={handleToggleMode}
+        onSelectLane={handleSelectLane}
+      />
+
+      <ControlBar
+        origin={origin}
+        destination={destination}
+        departureUtc={departureUtc}
+        loadWeightLbs={loadWeightLbs}
+        intervalMiles={intervalMiles}
+        loading={loading}
+        onOriginChange={setOrigin}
+        onDestinationChange={setDestination}
+        onSwapLocations={handleSwap}
+        onDepartureChange={(iso) => {
+          setDepartureUtc(iso);
+        }}
+        onLoadWeightChange={(lbs) => {
+          setLoadWeightLbs(lbs);
+        }}
+        onIntervalChange={handleIntervalChange}
+        onSubmit={() => handleCalculate()}
+      />
+
+      <main className="mx-auto max-w-[1440px] p-4 sm:px-6 sm:py-4">
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          >
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
+              <div>
+                <p className="font-semibold">{error.message}</p>
+                {error.hint && <p className="text-xs text-red-700">{error.hint}</p>}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleCalculate()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Retry
+              </button>
+              {mode === "live" && (
+                <button
+                  type="button"
+                  onClick={() => handleToggleMode("demo")}
+                  className="rounded-lg bg-[#1D5FD1] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174EB0]"
+                >
+                  Use Demo Data
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start">
+          {/* Left pane: Interactive Corridor Map & 0–48h Heatmap */}
+          <RouteMap
+            routes={data?.routes ?? []}
+            selectedRouteId={activeRoute?.id ?? ""}
+            selectedCheckpoint={selectedCheckpoint}
+            originName={displayOrigin}
+            destinationName={displayDest}
+            heatmapFrames={data?.heatmap_frames ?? []}
+            hourOffset={hourOffset}
+            isPlaying={isPlaying}
+            onTogglePlay={togglePlay}
+            onHourChange={selectHour}
+            onSelectRoute={(routeId) => {
+              setSelectedRouteId(routeId);
+              setSelectedCheckpoint(null);
+            }}
+            onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
+          />
+
+          {/* Right pane: Recommendation Banner + 3 Routes Table + Route Checkpoints */}
+          <div className="flex flex-col gap-3.5">
+            <RecommendationBanner
+              recommendation={data?.recommendation}
+              loading={loading}
+            />
+
+            <RouteComparisonTable
+              routes={data?.routes ?? []}
+              selectedRouteId={activeRoute?.id ?? ""}
+              originName={displayOrigin}
+              destinationName={displayDest}
+              loading={loading}
+              onSelectRoute={(routeId) => {
+                setSelectedRouteId(routeId);
+                setSelectedCheckpoint(null);
+              }}
+            />
+
+            <CheckpointDetailPanel
+              route={activeRoute}
+              originName={displayOrigin}
+              destinationName={displayDest}
+              intervalMiles={intervalMiles}
+              selectedCheckpointIndex={selectedCheckpoint?.index ?? null}
+              onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
+            />
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default App;

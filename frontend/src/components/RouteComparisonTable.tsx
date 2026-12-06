@@ -1,0 +1,223 @@
+import { useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Info } from "lucide-react";
+import { formatDuration, formatEtTimeOnly } from "../lib/format";
+import type { RouteOption } from "../types/routing";
+
+type SortColumn = "recommended" | "severe" | "high" | "duration";
+type SortDirection = "asc" | "desc";
+
+interface RouteComparisonTableProps {
+  routes: RouteOption[];
+  selectedRouteId: string;
+  originName: string;
+  destinationName: string;
+  loading: boolean;
+  onSelectRoute: (routeId: string) => void;
+}
+
+export function RouteComparisonTable({
+  routes,
+  selectedRouteId,
+  originName,
+  destinationName,
+  loading,
+  onSelectRoute,
+}: RouteComparisonTableProps) {
+  const [sortCol, setSortCol] = useState<SortColumn>("recommended");
+  const [sortDir, setSortDir] = useState<SortDirection>("asc");
+  const [showRulesTip, setShowRulesTip] = useState(false);
+
+  const toggleSort = (col: SortColumn) => {
+    if (sortCol === col) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortCol(col);
+      setSortDir("asc");
+    }
+  };
+
+  const sortedRoutes = useMemo(() => {
+    const copy = [...routes];
+    if (sortCol === "recommended") {
+      return sortDir === "asc" ? copy : copy.reverse();
+    }
+    copy.sort((a, b) => {
+      let diff = 0;
+      if (sortCol === "severe") {
+        diff = a.summary.severe_miles - b.summary.severe_miles;
+      } else if (sortCol === "high") {
+        diff = a.summary.high_miles - b.summary.high_miles;
+      } else if (sortCol === "duration") {
+        diff = a.summary.duration_seconds - b.summary.duration_seconds;
+      }
+      return sortDir === "asc" ? diff : -diff;
+    });
+    return copy;
+  }, [routes, sortCol, sortDir]);
+
+  const SortIcon = ({ col }: { col: SortColumn }) => {
+    if (sortCol !== col) return <ArrowUpDown className="h-3 w-3 text-slate-400" />;
+    return sortDir === "asc" ? (
+      <ArrowUp className="h-3 w-3 text-[#1D5FD1]" />
+    ) : (
+      <ArrowDown className="h-3 w-3 text-[#1D5FD1]" />
+    );
+  };
+
+  if (loading && routes.length === 0) {
+    return (
+      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="h-5 w-48 animate-pulse rounded bg-slate-200" />
+        <div className="h-14 animate-pulse rounded bg-slate-100" />
+        <div className="h-14 animate-pulse rounded bg-slate-100" />
+        <div className="h-14 animate-pulse rounded bg-slate-100" />
+      </div>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Route comparison"
+      className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
+    >
+      <div className="relative flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
+        <h2 className="text-[14.5px] font-bold text-slate-900">
+          {routes.length} routes{" "}
+          <span className="font-normal text-slate-500">
+            ({originName} → {destinationName})
+          </span>
+        </h2>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowRulesTip((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+          >
+            <span>Sortable routes</span>
+            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          {showRulesTip && (
+            <div className="absolute right-0 top-full z-20 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600 shadow-lg">
+              <p className="font-semibold text-slate-900">Recommendation Priority</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                <li>Fewest No-Travel &amp; Severe miles</li>
+                <li>Fewest High-risk miles</li>
+                <li>Lowest average corridor risk</li>
+                <li>Shortest travel time</li>
+              </ol>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50/70 text-[11.5px] font-semibold text-slate-600">
+              <th className="py-2 pl-4 pr-2 w-8">#</th>
+              <th className="py-2 px-2">Route</th>
+              <th className="py-2 px-2 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort("severe")}
+                  className="inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline"
+                >
+                  <span>Severe mi</span>
+                  <SortIcon col="severe" />
+                </button>
+              </th>
+              <th className="py-2 px-2 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort("high")}
+                  className="inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline"
+                >
+                  <span>High mi</span>
+                  <SortIcon col="high" />
+                </button>
+              </th>
+              <th className="py-2 pl-2 pr-4 text-right">
+                <button
+                  type="button"
+                  onClick={() => toggleSort("duration")}
+                  className="inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline"
+                >
+                  <span>ETA (duration)</span>
+                  <SortIcon col="duration" />
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-[13px]">
+            {sortedRoutes.map((route) => {
+              const selected = route.id === selectedRouteId;
+              const lastCp = route.checkpoints[route.checkpoints.length - 1];
+              const etaLabel = lastCp ? `${formatEtTimeOnly(lastCp.eta_utc)} ET` : "—";
+              const durLabel = formatDuration(route.duration_seconds);
+
+              return (
+                <tr
+                  key={route.id}
+                  onClick={() => onSelectRoute(route.id)}
+                  className={`cursor-pointer transition-colors ${
+                    selected
+                      ? "bg-[#EFF6FF] hover:bg-[#DBEAFE]/70"
+                      : "bg-white hover:bg-slate-50"
+                  }`}
+                >
+                  <td className="py-2.5 pl-4 pr-2 align-middle">
+                    <input
+                      type="radio"
+                      name="selected-route"
+                      aria-label={`Select ${route.code} ${route.role_title}`}
+                      checked={selected}
+                      onChange={() => onSelectRoute(route.id)}
+                      className="h-4 w-4 cursor-pointer accent-[#1D5FD1]"
+                    />
+                  </td>
+                  <td className="py-2.5 px-2 align-middle">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="inline-flex min-w-[32px] items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-bold text-white"
+                        style={{ backgroundColor: route.badge_color }}
+                      >
+                        {route.code}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-900">
+                            {route.role_title}
+                          </span>
+                          {route.summary.has_no_travel && (
+                            <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                              No Travel {Math.round(route.summary.no_travel_miles)} mi
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[11.5px] text-slate-500">
+                          {route.role_subtitle}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-semibold tabular-nums text-slate-900">
+                    {Math.round(route.summary.severe_miles)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-semibold tabular-nums text-slate-900">
+                    {Math.round(route.summary.high_miles)}
+                  </td>
+                  <td className="py-2.5 pl-2 pr-4 text-right font-semibold tabular-nums text-slate-900 whitespace-nowrap">
+                    {etaLabel}{" "}
+                    <span className="font-normal text-slate-600">({durLabel})</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

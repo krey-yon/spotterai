@@ -1,0 +1,168 @@
+import pytest
+
+from routing.risk import (
+    RiskLevel,
+    classify_load_override,
+    classify_rain,
+    classify_snow,
+    classify_wind,
+    compute_voronoi_spans,
+    evaluate_checkpoint_risk,
+    rank_routes,
+    summarize_route_risk,
+)
+
+
+class TestThresholds:
+    @pytest.mark.parametrize(
+        ("wind", "expected"),
+        [
+            (0.0, RiskLevel.LOW),
+            (24.9, RiskLevel.LOW),
+            (25.0, RiskLevel.MODERATE),
+            (34.9, RiskLevel.MODERATE),
+            (35.0, RiskLevel.HIGH),
+            (44.9, RiskLevel.HIGH),
+            (45.0, RiskLevel.SEVERE),
+            (54.9, RiskLevel.SEVERE),
+            (55.0, RiskLevel.NO_TRAVEL),
+            (80.0, RiskLevel.NO_TRAVEL),
+        ],
+    )
+    def test_wind_boundaries(self, wind: float, expected: RiskLevel) -> None:
+        assert classify_wind(wind) == expected
+
+    @pytest.mark.parametrize(
+        ("rain", "expected"),
+        [
+            (0.0, RiskLevel.LOW),
+            (0.09, RiskLevel.LOW),
+            (0.10, RiskLevel.MODERATE),
+            (0.24, RiskLevel.MODERATE),
+            (0.25, RiskLevel.HIGH),
+            (0.49, RiskLevel.HIGH),
+            (0.50, RiskLevel.SEVERE),
+            (1.00, RiskLevel.SEVERE),
+            (1.01, RiskLevel.NO_TRAVEL),
+        ],
+    )
+    def test_rain_boundaries(self, rain: float, expected: RiskLevel) -> None:
+        assert classify_rain(rain) == expected
+
+    @pytest.mark.parametrize(
+        ("snow", "expected"),
+        [
+            (0.0, RiskLevel.LOW),
+            (0.49, RiskLevel.LOW),
+            (0.5, RiskLevel.MODERATE),
+            (0.99, RiskLevel.MODERATE),
+            (1.0, RiskLevel.HIGH),
+            (1.99, RiskLevel.HIGH),
+            (2.0, RiskLevel.SEVERE),
+            (3.0, RiskLevel.SEVERE),
+            (3.01, RiskLevel.NO_TRAVEL),
+        ],
+    )
+    def test_snow_boundaries(self, snow: float, expected: RiskLevel) -> None:
+        assert classify_snow(snow) == expected
+
+
+class TestLoadOverrides:
+    def test_wind_55_no_travel_any_load(self) -> None:
+        assert classify_load_override(55.0, 0.0)[0] == RiskLevel.NO_TRAVEL
+        res = evaluate_checkpoint_risk(55.0, 0.0, 0.0, 1000.0)
+        assert res.level == RiskLevel.NO_TRAVEL
+
+    def test_45_to_54_and_over_30000_no_travel(self) -> None:
+        # Exactly 30,000 lb stays Severe (not > 30,000)
+        at_30k = evaluate_checkpoint_risk(48.0, 0.0, 0.0, 30000.0)
+        assert at_30k.level == RiskLevel.SEVERE
+        assert not at_30k.load_override_applied
+
+        # 30,001 lb triggers No Travel
+        over_30k = evaluate_checkpoint_risk(48.0, 0.0, 0.0, 30001.0)
+        assert over_30k.level == RiskLevel.NO_TRAVEL
+        assert over_30k.load_override_applied
+
+    def test_35_to_44_and_over_40000_severe(self) -> None:
+        # Exactly 40,000 lb stays High
+        at_40k = evaluate_checkpoint_risk(38.0, 0.0, 0.0, 40000.0)
+        assert at_40k.level == RiskLevel.HIGH
+        assert not at_40k.load_override_applied
+
+        # 40,001 lb triggers Severe
+        over_40k = evaluate_checkpoint_risk(38.0, 0.0, 0.0, 40001.0)
+        assert over_40k.level == RiskLevel.SEVERE
+        assert over_40k.load_override_applied
+
+    def test_precipitation_still_dominates_when_higher(self) -> None:
+        res = evaluate_checkpoint_risk(10.0, 1.2, 0.0, 15000.0)
+        assert res.level == RiskLevel.NO_TRAVEL
+
+
+class TestVoronoiAndRanking:
+    def test_voronoi_spans_sum_to_total_distance(self) -> None:
+        spans = compute_voronoi_spans([0.0, 25.0, 50.0, 75.0, 100.0], 100.0)
+        assert pytest.approx(sum(spans), abs=1e-6) == 100.0
+        assert spans == [12.5, 25.0, 25.0, 25.0, 12.5]
+
+    def test_summarize_route_risk_buckets(self) -> None:
+        cps = [
+            {"distance_miles": 0.0, "risk_score": 0},
+            {"distance_miles": 25.0, "risk_score": 2},
+            {"distance_miles": 50.0, "risk_score": 3},
+            {"distance_miles": 75.0, "risk_score": 0},
+        ]
+        summary = summarize_route_risk(cps, 75.0, 3600)
+        assert summary["low_miles"] == 25.0
+        assert summary["high_miles"] == 25.0
+        assert summary["severe_miles"] == 25.0
+        assert summary["no_travel_miles"] == 0.0
+        assert not summary["has_no_travel"]
+
+    def test_rank_routes_priority_tiebreakers(self) -> None:
+        routes = [
+            {
+                "id": "fast-severe",
+                "distance_miles": 100.0,
+                "summary": {
+                    "no_travel_miles": 0.0,
+                    "severe_miles": 10.0,
+                    "high_miles": 0.0,
+                    "average_risk": 0.3,
+                    "duration_seconds": 5000,
+                    "has_no_travel": False,
+                },
+            },
+            {
+                "id": "safe-slower",
+                "distance_miles": 110.0,
+                "summary": {
+                    "no_travel_miles": 0.0,
+                    "severe_miles": 0.0,
+                    "high_miles": 20.0,
+                    "average_risk": 0.8,
+                    "duration_seconds": 6200,
+                    "has_no_travel": False,
+                },
+            },
+            {
+                "id": "safe-lower-high",
+                "distance_miles": 115.0,
+                "summary": {
+                    "no_travel_miles": 0.0,
+                    "severe_miles": 0.0,
+                    "high_miles": 10.0,
+                    "average_risk": 0.9,
+                    "duration_seconds": 6800,
+                    "has_no_travel": False,
+                },
+            },
+        ]
+        ranked, rec = rank_routes(routes)
+        assert [r["id"] for r in ranked] == ["safe-lower-high", "safe-slower", "fast-severe"]
+        assert ranked[0]["code"] == "R1"
+        assert ranked[0]["is_recommended"] is True
+        assert rec["recommended_code"] == "R1"
+        assert rec["fastest_code"] == "R3"
+        assert "avoids 10 severe miles" in rec["headline"]

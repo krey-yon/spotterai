@@ -1,0 +1,221 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { CheckpointDetailPanel } from "../CheckpointDetailPanel";
+import { ControlBar } from "../ControlBar";
+import { RecommendationBanner } from "../RecommendationBanner";
+import { RouteComparisonTable } from "../RouteComparisonTable";
+import type { RouteOption } from "../../types/routing";
+
+const MOCK_ROUTES: RouteOption[] = [
+  {
+    id: "r1",
+    code: "R1",
+    is_recommended: true,
+    is_fastest: false,
+    role_title: "Recommended",
+    role_subtitle: "Best safety tradeoff",
+    badge_color: "#1D5FD1",
+    distance_miles: 374,
+    duration_seconds: 6 * 3600 + 52 * 60,
+    geometry: {
+      type: "LineString",
+      coordinates: [
+        [-74.74, 40.21],
+        [-78.87, 42.88],
+      ],
+    },
+    segments_geojson: { type: "FeatureCollection", features: [] },
+    summary: {
+      no_travel_miles: 0,
+      severe_miles: 0,
+      high_miles: 12,
+      moderate_miles: 100,
+      low_miles: 262,
+      average_risk: 0.4,
+      max_risk_score: 2,
+      max_risk_level: "high",
+      has_no_travel: false,
+      duration_seconds: 6 * 3600 + 52 * 60,
+    },
+    checkpoints: [
+      {
+        index: 1,
+        label: "Trenton, NJ (Start)",
+        lng: -74.74,
+        lat: 40.21,
+        distance_miles: 0,
+        eta_utc: "2026-12-08T11:00:00Z",
+        elapsed_seconds: 0,
+        wind_mph: 12,
+        wind_dir: "NW",
+        rain_in_hr: 0,
+        snow_in_hr: 0,
+        temp_f: 33,
+        risk_level: "low",
+        risk_label: "Low",
+        risk_score: 0,
+        risk_color: "#7DD3FC",
+        load_override_applied: false,
+        reasons: ["Conditions within normal limits"],
+      },
+      {
+        index: 2,
+        label: "I-81 / MP 194",
+        lng: -75.78,
+        lat: 41.72,
+        distance_miles: 116,
+        eta_utc: "2026-12-08T14:52:00Z",
+        elapsed_seconds: 13920,
+        wind_mph: 20,
+        wind_dir: "W",
+        rain_in_hr: 0,
+        snow_in_hr: 1.2,
+        temp_f: 26,
+        risk_level: "high",
+        risk_label: "High",
+        risk_score: 2,
+        risk_color: "#9333EA",
+        load_override_applied: false,
+        reasons: ["Snow 1.2 in/hr (High)"],
+      },
+    ],
+  },
+  {
+    id: "r3",
+    code: "R3",
+    is_recommended: false,
+    is_fastest: true,
+    role_title: "Fastest",
+    role_subtitle: "Shortest time, higher risk",
+    badge_color: "#7C3AED",
+    distance_miles: 412,
+    duration_seconds: 6 * 3600 + 32 * 60,
+    geometry: {
+      type: "LineString",
+      coordinates: [
+        [-74.74, 40.21],
+        [-78.87, 42.88],
+      ],
+    },
+    segments_geojson: { type: "FeatureCollection", features: [] },
+    summary: {
+      no_travel_miles: 0,
+      severe_miles: 38,
+      high_miles: 64,
+      moderate_miles: 120,
+      low_miles: 190,
+      average_risk: 1.2,
+      max_risk_score: 3,
+      max_risk_level: "severe",
+      has_no_travel: false,
+      duration_seconds: 6 * 3600 + 32 * 60,
+    },
+    checkpoints: [
+      {
+        index: 1,
+        label: "Trenton, NJ (Start)",
+        lng: -74.74,
+        lat: 40.21,
+        distance_miles: 0,
+        eta_utc: "2026-12-08T11:00:00Z",
+        elapsed_seconds: 0,
+        wind_mph: 14,
+        wind_dir: "NW",
+        rain_in_hr: 0,
+        snow_in_hr: 0,
+        temp_f: 33,
+        risk_level: "low",
+        risk_label: "Low",
+        risk_score: 0,
+        risk_color: "#7DD3FC",
+        load_override_applied: false,
+        reasons: ["Conditions within normal limits"],
+      },
+    ],
+  },
+];
+
+describe("Route Weather UI components", () => {
+  it("renders recommendation banner headline and subheadline", () => {
+    render(
+      <RecommendationBanner
+        loading={false}
+        recommendation={{
+          recommended_code: "R1",
+          severity_status: "recommended",
+          headline: "20 min longer · avoids 38 severe miles",
+          subheadline: "Recommended route vs. fastest (6h 52m vs. 6h 32m).",
+        }}
+      />,
+    );
+    expect(screen.getByText(/20 min longer/i)).toBeInTheDocument();
+    expect(screen.getByText(/6h 52m vs\. 6h 32m/i)).toBeInTheDocument();
+  });
+
+  it("allows selecting and sorting routes in RouteComparisonTable", () => {
+    const onSelectRoute = vi.fn();
+    render(
+      <RouteComparisonTable
+        routes={MOCK_ROUTES}
+        selectedRouteId="r1"
+        originName="Trenton, NJ"
+        destinationName="Buffalo, NY"
+        loading={false}
+        onSelectRoute={onSelectRoute}
+      />,
+    );
+
+    expect(screen.getByText("R1")).toBeInTheDocument();
+    expect(screen.getByText("R3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Fastest"));
+    expect(onSelectRoute).toHaveBeenCalledWith("r3");
+
+    // Sort by ETA (duration) ascending -> R3 (6h 32m) moves before R1 (6h 52m)
+    fireEvent.click(screen.getByRole("button", { name: /ETA \(duration\)/i }));
+    const rows = screen.getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("R3");
+  });
+
+  it("fires checkpoint interval switch in ControlBar", () => {
+    const onIntervalChange = vi.fn();
+    render(
+      <ControlBar
+        origin={{ name: "Trenton, NJ" }}
+        destination={{ name: "Buffalo, NY" }}
+        departureUtc="2026-12-08T11:00:00Z"
+        loadWeightLbs={42000}
+        intervalMiles={25}
+        loading={false}
+        onOriginChange={vi.fn()}
+        onDestinationChange={vi.fn()}
+        onSwapLocations={vi.fn()}
+        onDepartureChange={vi.fn()}
+        onLoadWeightChange={vi.fn()}
+        onIntervalChange={onIntervalChange}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "10 mi" }));
+    expect(onIntervalChange).toHaveBeenCalledWith(10);
+  });
+
+  it("renders checkpoint details and triggers selection callback", () => {
+    const onSelectCheckpoint = vi.fn();
+    render(
+      <CheckpointDetailPanel
+        route={MOCK_ROUTES[0]}
+        originName="Trenton, NJ"
+        destinationName="Buffalo, NY"
+        intervalMiles={25}
+        selectedCheckpointIndex={null}
+        onSelectCheckpoint={onSelectCheckpoint}
+      />,
+    );
+
+    expect(screen.getByText(/I-81 \/ MP 194/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/I-81 \/ MP 194/i));
+    expect(onSelectCheckpoint).toHaveBeenCalledWith(MOCK_ROUTES[0].checkpoints[1]);
+  });
+});

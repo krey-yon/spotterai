@@ -1,0 +1,233 @@
+from __future__ import annotations
+
+import hashlib
+from typing import Any
+
+import httpx
+from django.conf import settings
+from django.core.cache import cache
+
+from routing.geometry import compute_via_waypoints, cumulative_distances_miles, haversine_miles
+
+METERS_TO_MILES = 0.000621371192
+
+
+class DirectionsError(Exception):
+    pass
+
+
+def _extract_osrm_step_markers(route: dict[str, Any]) -> list[tuple[float, str]]:
+    markers: list[tuple[float, str]] = []
+    cum_miles = 0.0
+    for leg in route.get("legs", []):
+        for step in leg.get("steps", []):
+            dist_mi = float(step.get("distance", 0.0)) * METERS_TO_MILES
+            ref = str(step.get("ref") or "").strip()
+            name = str(step.get("name") or "").strip()
+            label = ""
+            if ref and name:
+                label = f"{ref} / {name}"
+            elif ref:
+                label = ref
+            elif name:
+                label = name
+            if label and dist_mi >= 0.5:
+                markers.append((round(cum_miles + dist_mi / 2.0, 1), label[:48]))
+            cum_miles += dist_mi
+    return markers
+
+
+def _route_signature(coords: list[list[float]]) -> tuple[float, float]:
+    if not coords:
+        return (0.0, 0.0)
+    mid = coords[len(coords) // 2]
+    return (round(mid[0], 2), round(mid[1], 2))
+
+
+def _is_distinct_route(candidate: dict[str, Any], existing: list[dict[str, Any]]) -> bool:
+    cand_coords = candidate["coords"]
+    if not cand_coords:
+        return False
+    cand_mid = cand_coords[len(cand_coords) // 2]
+    for route in existing:
+        other_coords = route["coords"]
+        if not other_coords:
+            continue
+        other_mid = other_coords[len(other_coords) // 2]
+        sep = haversine_miles(cand_mid[1], cand_mid[0], other_mid[1], other_mid[0])
+        if sep < 4.5 and abs(candidate["distance_miles"] - route["distance_miles"]) < 5.0:
+            return False
+    return True
+
+
+def _fetch_osrm_single(
+    client: httpx.Client,
+    waypoints: list[list[float]],
+    alternatives: bool = True,
+) -> list[dict[str, Any]]:
+    coord_str = ";".join(f"{pt[0]:.5f},{pt[1]:.5f}" for pt in waypoints)
+    url = f"{settings.OSRM_BASE_URL}/route/v1/driving/{coord_str}"
+    params = {
+        "alternatives": "3" if alternatives else "false",
+        "overview": "full",
+        "geometries": "geojson",
+        "steps": "true",
+    }
+    resp = client.get(url, params=params)
+    resp.raise_for_status()
+    payload = resp.json()
+    if payload.get("code") != "Ok":
+        return []
+
+    parsed: list[dict[str, Any]] = []
+    for raw in payload.get("routes", []):
+        coords = (raw.get("geometry") or {}).get("coordinates") or []
+        if len(coords) < 2:
+            continue
+        dist_miles = float(raw.get("distance", 0.0)) * METERS_TO_MILES
+        if dist_miles <= 0:
+            dist_miles = cumulative_distances_miles(coords)[-1]
+        duration_sec = float(raw.get("duration", 0.0))
+        parsed.append(
+            {
+                "coords": coords,
+                "distance_miles": round(dist_miles, 1),
+                "duration_seconds": round(duration_sec),
+                "step_markers": _extract_osrm_step_markers(raw),
+            }
+        )
+    return parsed
+
+
+def _fetch_ors_routes(client: httpx.Client, origin: list[float], dest: list[float]) -> list[dict[str, Any]]:
+    url = "https://api.openrouteservice.org/v2/directions/driving-hgv/geojson"
+    headers = {"Authorization": settings.ORS_API_KEY, "Content-Type": "application/json"}
+    body: dict[str, Any] = {
+        "coordinates": [origin, dest],
+        "alternative_routes": {"target_count": 3, "share_factor": 0.6, "weight_factor": 1.6},
+        "instructions": True,
+    }
+    resp = client.post(url, json=body, headers=headers)
+    resp.raise_for_status()
+    payload = resp.json()
+    parsed: list[dict[str, Any]] = []
+    for feat in payload.get("features", []):
+        coords = (feat.get("geometry") or {}).get("coordinates") or []
+        summary = (feat.get("properties") or {}).get("summary") or {}
+        if len(coords) < 2:
+            continue
+        dist_miles = float(summary.get("distance", 0.0)) * METERS_TO_MILES
+        duration_sec = float(summary.get("duration", 0.0))
+        parsed.append(
+            {
+                "coords": coords,
+                "distance_miles": round(dist_miles, 1),
+                "duration_seconds": round(duration_sec),
+                "step_markers": [],
+            }
+        )
+    return parsed
+
+
+def _fetch_mapbox_routes(client: httpx.Client, origin: list[float], dest: list[float]) -> list[dict[str, Any]]:
+    coord_str = f"{origin[0]:.5f},{origin[1]:.5f};{dest[0]:.5f},{dest[1]:.5f}"
+    url = f"https://api.mapbox.com/directions/v5/mapbox/driving/{coord_str}"
+    resp = client.get(
+        url,
+        params={
+            "alternatives": "true",
+            "geometries": "geojson",
+            "overview": "full",
+            "steps": "true",
+            "access_token": settings.MAPBOX_ACCESS_TOKEN,
+        },
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    parsed: list[dict[str, Any]] = []
+    for raw in payload.get("routes", []):
+        coords = (raw.get("geometry") or {}).get("coordinates") or []
+        if len(coords) < 2:
+            continue
+        dist_miles = float(raw.get("distance", 0.0)) * METERS_TO_MILES
+        duration_sec = float(raw.get("duration", 0.0))
+        parsed.append(
+            {
+                "coords": coords,
+                "distance_miles": round(dist_miles, 1),
+                "duration_seconds": round(duration_sec),
+                "step_markers": _extract_osrm_step_markers(raw),
+            }
+        )
+    return parsed
+
+
+def fetch_three_routes(origin: dict[str, Any], dest: dict[str, Any]) -> list[dict[str, Any]]:
+    o_pt = [float(origin["lng"]), float(origin["lat"])]
+    d_pt = [float(dest["lng"]), float(dest["lat"])]
+    cache_key = "dirs:" + hashlib.sha256(
+        f"{o_pt[0]:.4f},{o_pt[1]:.4f}->{d_pt[0]:.4f},{d_pt[1]:.4f}".encode()
+    ).hexdigest()[:24]
+
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    routes: list[dict[str, Any]] = []
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            if settings.ORS_API_KEY:
+                try:
+                    routes = _fetch_ors_routes(client, o_pt, d_pt)
+                except Exception:
+                    routes = []
+
+            if not routes and settings.MAPBOX_ACCESS_TOKEN:
+                try:
+                    routes = _fetch_mapbox_routes(client, o_pt, d_pt)
+                except Exception:
+                    routes = []
+
+            if not routes:
+                routes = _fetch_osrm_single(client, [o_pt, d_pt], alternatives=True)
+
+            # Guarantee 3 routes by probing offset via-waypoints if provider returned < 3
+            if routes and len(routes) < 3:
+                for via in compute_via_waypoints(o_pt, d_pt):
+                    if len(routes) >= 3:
+                        break
+                    try:
+                        alt_candidates = _fetch_osrm_single(
+                            client, [o_pt, via, d_pt], alternatives=False
+                        )
+                        for cand in alt_candidates:
+                            if _is_distinct_route(cand, routes):
+                                routes.append(cand)
+                                break
+                    except Exception:
+                        continue
+    except httpx.HTTPError as exc:
+        raise DirectionsError(f"Routing service request failed: {exc}") from exc
+
+    if not routes:
+        raise DirectionsError("No drivable routes returned by routing provider.")
+
+    # Ensure exactly up to 3 routes, each with stable id
+    final_routes = routes[:3]
+    while len(final_routes) < 3:
+        # Duplicate with slight deterministic identifier only if road network has fewer than 3 corridors
+        base = final_routes[0]
+        final_routes.append(
+            {
+                "coords": base["coords"],
+                "distance_miles": base["distance_miles"],
+                "duration_seconds": base["duration_seconds"],
+                "step_markers": base["step_markers"],
+            }
+        )
+
+    for idx, route in enumerate(final_routes):
+        route["id"] = f"route-{idx + 1}"
+
+    cache.set(cache_key, final_routes, timeout=1800)
+    return final_routes

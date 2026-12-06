@@ -1,0 +1,91 @@
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+import respx
+from django.core.cache import cache
+
+from routing.services.weather import (
+    build_heatmap_frames,
+    degrees_to_compass,
+    fetch_batched_weather,
+    match_weather_at_eta,
+)
+
+
+@pytest.fixture(autouse=True)
+def clear_cache() -> None:
+    cache.clear()
+
+
+def test_degrees_to_compass() -> None:
+    assert degrees_to_compass(0) == "N"
+    assert degrees_to_compass(270) == "W"
+    assert degrees_to_compass(315) == "NW"
+    assert degrees_to_compass(None) == "VAR"
+
+
+@respx.mock
+def test_fetch_batched_weather_and_unit_conversion() -> None:
+    dep = datetime(2026, 12, 8, 11, 0, tzinfo=UTC)
+    times = [
+        "2026-12-08T11:00",
+        "2026-12-08T12:00",
+    ]
+    mock_payload = [
+        {
+            "latitude": 40.22,
+            "longitude": -74.74,
+            "hourly_units": {
+                "wind_speed_10m": "km/h",
+                "rain": "mm",
+                "snowfall": "cm",
+            },
+            "hourly": {
+                "time": times,
+                "wind_speed_10m": [64.37, 80.47],  # ~40 mph, ~50 mph
+                "wind_direction_10m": [270, 290],
+                "rain": [2.54, 0.0],  # 0.10 in/hr
+                "snowfall": [2.54, 5.08],  # 1.0 in/hr, 2.0 in/hr
+                "temperature_2m": [32.0, 28.0],
+            },
+        },
+        {
+            "latitude": 42.88,
+            "longitude": -78.88,
+            "hourly_units": {
+                "wind_speed_10m": "mp/h",
+                "rain": "inch",
+                "snowfall": "inch",
+            },
+            "hourly": {
+                "time": times,
+                "wind_speed_10m": [18.0, 22.0],
+                "wind_direction_10m": [315, 315],
+                "rain": [0.0, 0.0],
+                "snowfall": [0.2, 0.4],
+                "temperature_2m": [26.0, 25.0],
+            },
+        },
+    ]
+
+    route = respx.get("https://api.open-meteo.com/v1/forecast").mock(
+        return_value=httpx.Response(200, json=mock_payload)
+    )
+
+    series = fetch_batched_weather([[-74.74, 40.22], [-78.88, 42.88]], dep)
+    assert route.called
+    assert len(series) == 2
+
+    wx0 = match_weather_at_eta(series[0], dep)
+    assert abs(wx0["wind_mph"] - 40.0) < 0.2
+    assert abs(wx0["rain_in_hr"] - 0.1) < 0.02
+    assert abs(wx0["snow_in_hr"] - 1.0) < 0.02
+    assert wx0["wind_dir"] == "W"
+
+    frames = build_heatmap_frames([[-74.74, 40.22], [-78.88, 42.88]], series, dep, 42000)
+    assert len(frames) == 49
+    assert frames[0]["hour_offset"] == 0
+    assert frames[-1]["hour_offset"] == 48
+    # At 40 mph + 42,000 lb -> load override elevates to Severe (score 3)
+    assert frames[0]["points"][0][3] == 3
