@@ -38,6 +38,19 @@ const MOCK_ROUTES: RouteOption[] = [
       max_risk_level: "high",
       has_no_travel: false,
       duration_seconds: 6 * 3600 + 52 * 60,
+      worst_stretch: {
+        checkpoint_index: 2,
+        risk_level: "high",
+        risk_label: "High",
+        risk_color: "#9333EA",
+        start_label: "I-81 / MP 194",
+        end_label: "I-81 / MP 194",
+        start_mile: 116,
+        end_mile: 116,
+        start_eta_utc: "2026-12-08T14:52:00Z",
+        end_eta_utc: "2026-12-08T14:52:00Z",
+        reasons: ["Snow 1.2 in/hr (High)"],
+      },
     },
     checkpoints: [
       {
@@ -162,6 +175,9 @@ describe("Route Weather UI components", () => {
         selectedRouteId="r1"
         originName="Trenton, NJ"
         destinationName="Buffalo, NY"
+        intervalMiles={25}
+        routesRequested={3}
+        routesReturned={2}
         loading={false}
         onSelectRoute={onSelectRoute}
       />,
@@ -169,6 +185,8 @@ describe("Route Weather UI components", () => {
 
     expect(screen.getByText("R1")).toBeInTheDocument();
     expect(screen.getByText("R3")).toBeInTheDocument();
+    expect(screen.getByText(/Provider returned 2 of 3 requested/i)).toBeInTheDocument();
+    expect(screen.getByText(/Est\. from 25-mi samples/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Fastest"));
     expect(onSelectRoute).toHaveBeenCalledWith("r3");
@@ -203,7 +221,7 @@ describe("Route Weather UI components", () => {
     expect(onIntervalChange).toHaveBeenCalledWith(10);
   });
 
-  it("renders checkpoint details and supports click and keyboard selection", () => {
+  it("renders checkpoint details and supports click, keyboard, and Jump to worst stretch", () => {
     const onSelectCheckpoint = vi.fn();
     render(
       <CheckpointDetailPanel
@@ -217,7 +235,7 @@ describe("Route Weather UI components", () => {
     );
 
     expect(screen.getByText(/2 checkpoints/i)).toBeInTheDocument();
-    const rowText = screen.getByText(/I-81 \/ MP 194/i);
+    const rowText = screen.getAllByText(/I-81 \/ MP 194/i)[1];
     fireEvent.click(rowText);
     expect(onSelectCheckpoint).toHaveBeenCalledWith(MOCK_ROUTES[0].checkpoints[1]);
 
@@ -225,6 +243,9 @@ describe("Route Weather UI components", () => {
     expect(rowEl).not.toBeNull();
     fireEvent.keyDown(rowEl!, { key: "Enter" });
     expect(onSelectCheckpoint).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: /Jump to worst stretch/i }));
+    expect(onSelectCheckpoint).toHaveBeenCalledTimes(3);
   });
 
   it("renders 2D corridor fallback cleanly when WebGL is unavailable", () => {

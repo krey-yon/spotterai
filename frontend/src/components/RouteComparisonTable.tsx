@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Info } from "lucide-react";
 import { formatDuration, formatEtTimeOnly } from "../lib/format";
-import type { RouteOption } from "../types/routing";
+import type { CheckpointInterval, RouteOption } from "../types/routing";
 
 type SortColumn = "recommended" | "severe" | "high" | "duration";
 type SortDirection = "asc" | "desc";
@@ -11,6 +11,9 @@ interface RouteComparisonTableProps {
   selectedRouteId: string;
   originName: string;
   destinationName: string;
+  intervalMiles?: CheckpointInterval;
+  routesRequested?: number;
+  routesReturned?: number;
   loading: boolean;
   onSelectRoute: (routeId: string) => void;
 }
@@ -20,6 +23,9 @@ export function RouteComparisonTable({
   selectedRouteId,
   originName,
   destinationName,
+  intervalMiles = 25,
+  routesRequested,
+  routesReturned,
   loading,
   onSelectRoute,
 }: RouteComparisonTableProps) {
@@ -80,15 +86,27 @@ export function RouteComparisonTable({
       aria-label="Route comparison"
       className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
     >
-      <div className="relative flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
-        <h2 className="text-[14.5px] font-bold text-slate-900">
-          {routes.length} routes{" "}
-          <span className="font-normal text-slate-500">
-            ({originName} → {destinationName})
-          </span>
-        </h2>
+      <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-[14.5px] font-bold text-slate-900">
+            {routes.length} routes{" "}
+            <span className="font-normal text-slate-500">
+              ({originName} → {destinationName})
+            </span>
+          </h2>
+          {routesRequested &&
+            routesReturned !== undefined &&
+            routesReturned < routesRequested && (
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                Provider returned {routesReturned} of {routesRequested} requested
+              </span>
+            )}
+        </div>
 
-        <div className="relative">
+        <div className="relative flex items-center gap-2">
+          <span className="hidden sm:inline text-[11px] text-slate-500">
+            Est. from {intervalMiles}-mi samples
+          </span>
           <button
             type="button"
             onClick={() => setShowRulesTip((prev) => !prev)}
@@ -201,7 +219,7 @@ export function RouteComparisonTable({
                             </span>
                           )}
                         </div>
-                        <p className="truncate text-[11.5px] text-slate-500">
+                        <p className="text-[11.5px] leading-snug text-slate-500">
                           {route.role_subtitle}
                         </p>
                       </div>

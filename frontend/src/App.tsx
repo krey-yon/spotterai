@@ -222,6 +222,9 @@ export function App() {
               selectedRouteId={activeRoute?.id ?? ""}
               originName={displayOrigin}
               destinationName={displayDest}
+              intervalMiles={intervalMiles}
+              routesRequested={data?.routes_requested}
+              routesReturned={data?.routes_returned}
               loading={loading}
               onSelectRoute={(routeId) => {
                 setSelectedRouteId(routeId);

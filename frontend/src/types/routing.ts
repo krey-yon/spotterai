@@ -37,6 +37,20 @@ export interface Checkpoint {
   reasons: string[];
 }
 
+export interface WorstStretch {
+  checkpoint_index: number;
+  risk_level: RiskSlug;
+  risk_label: string;
+  risk_color: string;
+  start_label: string;
+  end_label: string;
+  start_mile: number;
+  end_mile: number;
+  start_eta_utc: string;
+  end_eta_utc: string;
+  reasons: string[];
+}
+
 export interface RouteSummary {
   no_travel_miles: number;
   severe_miles: number;
@@ -51,6 +65,7 @@ export interface RouteSummary {
   max_risk_level: RiskSlug;
   has_no_travel: boolean;
   duration_seconds: number;
+  worst_stretch?: WorstStretch | null;
 }
 
 export interface RouteSegmentProperties {

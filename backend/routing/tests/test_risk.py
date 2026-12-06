@@ -221,3 +221,77 @@ class TestVoronoiAndRanking:
         assert rec["recommended_code"] is None
         assert rec["severity_status"] == "danger"
         assert ranked[0]["role_title"] == "Lowest Exposure"
+
+    def test_dynamic_subtitles_reflect_true_time_delta_and_total_miles(self) -> None:
+        routes = [
+            {
+                "id": "r-safe-slower",
+                "distance_miles": 392.0,
+                "summary": {
+                    "no_travel_miles": 0.0,
+                    "severe_miles": 0.0,
+                    "high_miles": 0.0,
+                    "unknown_miles": 0.0,
+                    "is_incomplete": False,
+                    "average_risk": 0.1,
+                    "duration_seconds": 7 * 3600 + 10 * 60,  # 7h 10m
+                    "has_no_travel": False,
+                },
+            },
+            {
+                "id": "r-alt-faster",
+                "distance_miles": 374.0,
+                "summary": {
+                    "no_travel_miles": 0.0,
+                    "severe_miles": 0.0,
+                    "high_miles": 100.0,
+                    "unknown_miles": 0.0,
+                    "is_incomplete": False,
+                    "average_risk": 0.9,
+                    "duration_seconds": 6 * 3600 + 52 * 60,  # 6h 52m (18 min faster)
+                    "has_no_travel": False,
+                },
+            },
+        ]
+        ranked, _ = rank_routes(routes)
+        assert ranked[0]["role_subtitle"] == "392 mi · Best safety tradeoff"
+        assert ranked[1]["role_subtitle"] == "374 mi · 18 min faster than R1 · 100 high mi"
+
+    def test_compute_worst_stretch_finds_peak_contiguous_run(self) -> None:
+        cps = [
+            {
+                "index": 1,
+                "label": "Start",
+                "distance_miles": 0.0,
+                "eta_utc": "2026-12-08T11:00:00Z",
+                "wind_mph": 12.0,
+                "snow_in_hr": 0.0,
+                **evaluate_checkpoint_risk(12, 0, 0, 42000).to_dict(),
+            },
+            {
+                "index": 2,
+                "label": "I-90 / Syracuse",
+                "distance_miles": 275.0,
+                "eta_utc": "2026-12-08T15:21:00Z",
+                "wind_mph": 36.0,
+                "snow_in_hr": 2.0,
+                **evaluate_checkpoint_risk(36, 0, 2.0, 42000).to_dict(),
+            },
+            {
+                "index": 3,
+                "label": "I-90 / Rochester",
+                "distance_miles": 350.0,
+                "eta_utc": "2026-12-08T16:33:00Z",
+                "wind_mph": 40.0,
+                "snow_in_hr": 2.1,
+                **evaluate_checkpoint_risk(40, 0, 2.1, 42000).to_dict(),
+            },
+        ]
+        summary = summarize_route_risk(cps, 412.0, 23520)
+        ws = summary["worst_stretch"]
+        assert ws is not None
+        assert ws["checkpoint_index"] == 3
+        assert ws["start_label"] == "I-90 / Syracuse"
+        assert ws["end_label"] == "I-90 / Rochester"
+        assert ws["start_mile"] == 275.0
+        assert ws["end_mile"] == 350.0

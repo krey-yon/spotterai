@@ -198,6 +198,62 @@ def compute_voronoi_spans(distances: list[float], total_distance_miles: float) -
     return spans
 
 
+def compute_worst_stretch(checkpoints: list[dict[str, Any]]) -> dict[str, Any] | None:
+    elevated = [
+        cp
+        for cp in checkpoints
+        if cp.get("risk_score") is not None and int(cp["risk_score"]) >= int(RiskLevel.HIGH)
+    ]
+    if not elevated:
+        return None
+
+    peak_score = max(int(cp["risk_score"]) for cp in elevated)
+
+    # Find contiguous runs of checkpoints at peak_score
+    runs: list[list[dict[str, Any]]] = []
+    current_run: list[dict[str, Any]] = []
+    for cp in checkpoints:
+        raw_score = cp.get("risk_score")
+        if raw_score is not None and int(raw_score) == peak_score:
+            current_run.append(cp)
+        else:
+            if current_run:
+                runs.append(current_run)
+                current_run = []
+    if current_run:
+        runs.append(current_run)
+
+    if not runs:
+        return None
+
+    # Pick the longest contiguous stretch at peak severity
+    best_run = max(
+        runs,
+        key=lambda run: (run[-1]["distance_miles"] - run[0]["distance_miles"], len(run)),
+    )
+    start_cp = best_run[0]
+    end_cp = best_run[-1]
+    peak_cp = max(
+        best_run,
+        key=lambda cp: (float(cp.get("wind_mph") or 0.0), float(cp.get("snow_in_hr") or 0.0)),
+    )
+
+    level = RiskLevel(peak_score)
+    return {
+        "checkpoint_index": peak_cp.get("index", 1),
+        "risk_level": peak_cp.get("risk_level", level.slug),
+        "risk_label": peak_cp.get("risk_label", level.label),
+        "risk_color": peak_cp.get("risk_color", level.color),
+        "start_label": start_cp.get("label", f"MP {round(start_cp['distance_miles'])}"),
+        "end_label": end_cp.get("label", f"MP {round(end_cp['distance_miles'])}"),
+        "start_mile": start_cp["distance_miles"],
+        "end_mile": end_cp["distance_miles"],
+        "start_eta_utc": start_cp.get("eta_utc", ""),
+        "end_eta_utc": end_cp.get("eta_utc", ""),
+        "reasons": peak_cp.get("reasons", []),
+    }
+
+
 def summarize_route_risk(
     checkpoints: list[dict[str, Any]],
     total_distance_miles: float,
@@ -250,6 +306,7 @@ def summarize_route_risk(
         "max_risk_level": RiskLevel(max_score).slug if known_miles_raw > 0 else "unknown",
         "has_no_travel": bucket_miles[RiskLevel.NO_TRAVEL] > 0.0,
         "duration_seconds": round(float(duration_seconds)),
+        "worst_stretch": compute_worst_stretch(checkpoints),
     }
 
 
@@ -297,6 +354,7 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
     fastest_id = fastest["id"]
 
     has_eligible = len(eligible) > 0
+    lead_dur_sec = float(ranked[0]["summary"]["duration_seconds"])
 
     for idx, route in enumerate(ranked):
         code = f"R{idx + 1}"
@@ -304,33 +362,56 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
         route["is_recommended"] = has_eligible and idx == 0
         route["is_fastest"] = route["id"] == fastest_id
 
+        s = route["summary"]
+        total_mi = round(float(route["distance_miles"]))
         if has_eligible and idx == 0:
             route["role_title"] = "Recommended"
-            route["role_subtitle"] = "Best safety tradeoff"
+            route["role_subtitle"] = (
+                f"{total_mi} mi · Fastest & lowest risk"
+                if route["id"] == fastest_id
+                else f"{total_mi} mi · Best safety tradeoff"
+            )
             route["badge_color"] = "#1D5FD1"
         elif not has_eligible and idx == 0:
             route["role_title"] = "Lowest Exposure"
             route["role_subtitle"] = (
-                "Blocked by weather rule"
-                if route["summary"].get("has_no_travel")
-                else "Incomplete weather forecast"
+                f"{total_mi} mi · Blocked by weather rule"
+                if s.get("has_no_travel")
+                else f"{total_mi} mi · Incomplete weather forecast"
             )
             route["badge_color"] = "#475569"
-        elif route["id"] == fastest_id:
-            route["role_title"] = "Fastest"
-            route["role_subtitle"] = "Shortest time, higher risk"
-            route["badge_color"] = "#7C3AED"
         else:
-            route["role_title"] = "Alternate"
-            if route["summary"].get("has_no_travel"):
-                route["role_subtitle"] = "Hits No-Travel rule"
-            elif route["summary"].get("is_incomplete"):
-                route["role_subtitle"] = "Incomplete weather coverage"
+            delta_vs_r1 = round((float(s["duration_seconds"]) - lead_dur_sec) / 60)
+            if delta_vs_r1 < 0:
+                time_phrase = f"{abs(delta_vs_r1)} min faster than R1"
+            elif delta_vs_r1 > 0:
+                time_phrase = f"{delta_vs_r1} min slower than R1"
             else:
-                route["role_subtitle"] = (
-                    "Lower weather, longer drive" if idx == 1 else "Alternate corridor"
-                )
-            route["badge_color"] = "#16A34A" if idx == 1 else "#7C3AED"
+                time_phrase = "Same time as R1"
+
+            no_travel_mi = float(s.get("no_travel_miles", 0.0))
+            sev_mi = float(s.get("severe_miles", 0.0))
+            high_mi = float(s.get("high_miles", 0.0))
+            unk_mi = float(s.get("unknown_miles", 0.0))
+
+            if no_travel_mi > 0:
+                hazard_phrase = f"{no_travel_mi:.0f} no-travel mi"
+            elif sev_mi > 0:
+                hazard_phrase = f"{sev_mi:.0f} severe mi"
+            elif high_mi > 0:
+                hazard_phrase = f"{high_mi:.0f} high mi"
+            elif s.get("is_incomplete"):
+                hazard_phrase = f"{unk_mi:.0f} unknown mi"
+            else:
+                hazard_phrase = "0 severe / 0 high mi"
+
+            route["role_subtitle"] = f"{total_mi} mi · {time_phrase} · {hazard_phrase}"
+            if route["id"] == fastest_id:
+                route["role_title"] = "Fastest"
+                route["badge_color"] = "#7C3AED"
+            else:
+                route["role_title"] = "Alternate"
+                route["badge_color"] = "#16A34A" if idx == 1 else "#7C3AED"
 
     lead = ranked[0]
     lead_summary = lead["summary"]

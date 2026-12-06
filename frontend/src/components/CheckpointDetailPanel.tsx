@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronUp,
   Flag,
@@ -35,48 +36,109 @@ export function CheckpointDetailPanel({
   onSelectCheckpoint,
 }: CheckpointDetailPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const rowRefs = useRef<Record<number, HTMLTableRowElement | null>>({});
 
   if (!route) return null;
 
   const lastIdx = route.checkpoints.length - 1;
+  const worstStretch = route.summary.worst_stretch ?? null;
+
+  const handleJumpToWorstStretch = () => {
+    if (!worstStretch) return;
+    const targetCp = route.checkpoints.find(
+      (c) => c.index === worstStretch.checkpoint_index,
+    );
+    if (!targetCp) return;
+    if (collapsed) setCollapsed(false);
+    onSelectCheckpoint(targetCp);
+    window.setTimeout(() => {
+      const row = rowRefs.current[targetCp.index];
+      if (row && typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }, 30);
+  };
 
   return (
     <section
       aria-label="Route checkpoints"
       className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
     >
-      <button
-        type="button"
-        onClick={() => setCollapsed((prev) => !prev)}
-        aria-expanded={!collapsed}
-        className="flex w-full items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 text-left hover:bg-slate-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1]"
-      >
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span
-              className="inline-flex min-w-[32px] items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-bold text-white"
-              style={{ backgroundColor: route.badge_color }}
-            >
-              {route.code}
-            </span>
-            <h2 className="truncate text-[14.5px] font-bold text-slate-900">
-              {route.role_title} — Route Checkpoints
-            </h2>
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
+        <button
+          type="button"
+          onClick={() => setCollapsed((prev) => !prev)}
+          aria-expanded={!collapsed}
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md text-left hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span
+                className="inline-flex min-w-[32px] items-center justify-center rounded-md px-1.5 py-0.5 text-xs font-bold text-white"
+                style={{ backgroundColor: route.badge_color }}
+              >
+                {route.code}
+              </span>
+              <h2 className="truncate text-[14.5px] font-bold text-slate-900">
+                {route.role_title} — Route Checkpoints
+              </h2>
+            </div>
+            <p className="mt-1 truncate text-xs text-slate-600 tabular-nums">
+              {originName} → {destinationName} &nbsp;·&nbsp;{" "}
+              {route.checkpoints.length} checkpoints &nbsp;·&nbsp;{" "}
+              {Math.round(route.summary.severe_miles)} severe mi &nbsp;·&nbsp;{" "}
+              {Math.round(route.summary.high_miles)} high mi &nbsp;·&nbsp;{" "}
+              {formatDuration(route.duration_seconds)}
+            </p>
           </div>
-          <p className="mt-1 truncate text-xs text-slate-600 tabular-nums">
-            {originName} → {destinationName} &nbsp;·&nbsp;{" "}
-            {route.checkpoints.length} checkpoints &nbsp;·&nbsp;{" "}
-            {Math.round(route.summary.severe_miles)} severe mi &nbsp;·&nbsp;{" "}
-            {Math.round(route.summary.high_miles)} high mi &nbsp;·&nbsp;{" "}
-            {formatDuration(route.duration_seconds)}
-          </p>
-        </div>
-        {collapsed ? (
-          <ChevronDown className="h-4.5 w-4.5 shrink-0 text-slate-500" />
-        ) : (
-          <ChevronUp className="h-4.5 w-4.5 shrink-0 text-slate-500" />
+          {collapsed ? (
+            <ChevronDown className="h-4.5 w-4.5 shrink-0 text-slate-500" />
+          ) : (
+            <ChevronUp className="h-4.5 w-4.5 shrink-0 text-slate-500" />
+          )}
+        </button>
+
+        {worstStretch && (
+          <button
+            type="button"
+            onClick={handleJumpToWorstStretch}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>Jump to worst stretch</span>
+          </button>
         )}
-      </button>
+      </div>
+
+      {!collapsed && worstStretch && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2 text-xs">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className="rounded-full px-2 py-0.5 text-[10.5px] font-bold text-white"
+                style={{ backgroundColor: worstStretch.risk_color }}
+              >
+                {worstStretch.risk_label} stretch
+              </span>
+              <span className="font-semibold text-slate-900">
+                {worstStretch.start_label === worstStretch.end_label
+                  ? worstStretch.start_label
+                  : `${worstStretch.start_label} → ${worstStretch.end_label}`}
+              </span>
+              <span className="text-slate-600 tabular-nums">
+                (MP {Math.round(worstStretch.start_mile)}–{Math.round(worstStretch.end_mile)} ·{" "}
+                {formatEtTimeOnly(worstStretch.start_eta_utc)}–
+                {formatEtTimeOnly(worstStretch.end_eta_utc)} ET)
+              </span>
+            </div>
+            {worstStretch.reasons.length > 0 && (
+              <p className="mt-0.5 text-[11.5px] text-slate-600">
+                {worstStretch.reasons.join(" · ")}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {!collapsed && (
         <div className="max-h-[340px] overflow-auto">
@@ -116,6 +178,9 @@ export function CheckpointDetailPanel({
                 return (
                   <tr
                     key={`${route.id}-cp-${cp.index}`}
+                    ref={(el) => {
+                      rowRefs.current[cp.index] = el;
+                    }}
                     tabIndex={0}
                     role="button"
                     aria-label={`Inspect checkpoint ${cp.index}: ${cp.label}`}

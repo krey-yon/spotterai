@@ -148,9 +148,14 @@ export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
             </div>
 
             <div className="p-1.5">
-              <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Road King Express Lanes
-              </p>
+              <div className="px-2 py-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Publicly Reported Carrier Lanes
+                </p>
+                <p className="text-[10.5px] text-slate-500">
+                  Road King Express · illustrative public lanes, not verified Spotter runs
+                </p>
+              </div>
               {SPOTTER_PRESET_LANES.map((lane) => (
                 <button
                   key={lane.id}
