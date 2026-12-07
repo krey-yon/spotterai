@@ -6,6 +6,7 @@ import {
   asRouteId,
   buildUrlTripSearch,
   classifyLocation,
+  computeRoutePlayback,
   etLocalInputToUtcIso,
   formatEtTimeOnly,
   getDefaultLiveDepartureUtc,
@@ -1527,6 +1528,38 @@ describe("Route Weather UI components", () => {
       }
       render(<Probe />);
       expect(screen.getByTestId("hour-offset")).toHaveTextContent("0");
+    });
+
+    it("updates checkpoints with reached/current status and cumulative weather delay during forecast playback", () => {
+      // At 0h idle, playback is inactive
+      const idle = computeRoutePlayback(MOCK_ROUTES[0], "2026-12-08T11:00:00Z", 0, false);
+      expect(idle.active).toBe(false);
+
+      // At +2h playing on MOCK_ROUTES[0], cp1 (0s) is reached while cp2 (2h + severe weather delay) is current en-route
+      const step2 = computeRoutePlayback(MOCK_ROUTES[0], "2026-12-08T11:00:00Z", 2, true);
+      expect(step2.active).toBe(true);
+      expect(step2.byIndex[1].status).toBe("reached");
+      expect(step2.byIndex[2].status).toBe("current");
+      expect(step2.totalDelayMinutes).toBeGreaterThan(0);
+
+      render(
+        <CheckpointDetailPanel
+          route={MOCK_ROUTES[0]}
+          originName="Trenton, NJ"
+          destinationName="Buffalo, NY"
+          departureUtc="2026-12-08T11:00:00Z"
+          intervalMiles={25}
+          forecastHourOffset={2}
+          isForecastPlaying={true}
+          selectedCheckpointIndex={null}
+          onSelectCheckpoint={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText(/Reached 1\/2/i)).toBeInTheDocument();
+      expect(screen.getByText(/\+\d+m delay vs ETA/i)).toBeInTheDocument();
+      expect(screen.getByText("Reached")).toBeInTheDocument();
+      expect(screen.getByText("En route")).toBeInTheDocument();
     });
   });
 });

@@ -435,6 +435,8 @@ export function App() {
               mode={data?.mode ?? mode}
               loading={isInitialLoading}
               hasFormErrors={hasFormErrors}
+              forecastHourOffset={hourOffset}
+              isForecastPlaying={isPlaying}
               selectedCheckpointIndex={selectedCheckpoint?.index ?? null}
               onSelectCheckpoint={openCheckpoint}
             />

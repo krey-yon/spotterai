@@ -8,7 +8,7 @@ export function useForecastPlayer(initialHour = 0, maxHour = 48) {
     if (!isPlaying) return;
     const timer = window.setInterval(() => {
       setHourOffset((prev) => (prev >= maxHour ? 0 : prev + 1));
-    }, 320);
+    }, 550);
     return () => window.clearInterval(timer);
   }, [isPlaying, maxHour]);
 

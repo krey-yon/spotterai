@@ -285,7 +285,8 @@ input[type="range"].rw-slider::-moz-range-thumb {
   .rw-mini-route-dash,
   .rw-mini-truck,
   .rw-mini-speed,
-  .rw-mini-pin-dot {
+  .rw-mini-pin-dot,
+  .checkpoint-node-live::after {
     animation: none !important;
     transform: none !important;
     filter: none !important;
@@ -601,6 +602,61 @@ tbody tr:last-child .comparison-value-cell[data-selected="true"] {
 .checkpoint-rail[data-rail="end"] {
   top: -1px;
   bottom: 50%;
+}
+
+.checkpoint-rail[data-progress="reached"] {
+  background-color: var(--rail-color, #4f46e5);
+}
+
+.checkpoint-rail[data-progress="current"] {
+  background: linear-gradient(
+    to bottom,
+    var(--rail-color, #4f46e5) 0 50%,
+    color-mix(in srgb, var(--rail-color, #4f46e5) 36%, white) 50% 100%
+  );
+}
+
+.checkpoint-node-reached {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background-color: #16a34a;
+  color: #ffffff;
+}
+
+@keyframes rw-checkpoint-ping {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.checkpoint-node-live {
+  position: relative;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background-color: var(--node-color, #1d5fd1);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1.5px var(--node-color, #1d5fd1);
+}
+
+.checkpoint-node-live::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  background-color: var(--node-color, #1d5fd1);
+  animation: rw-checkpoint-ping 1.2s ease-out infinite;
 }
 
 .checkpoint-node {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ChevronUp,
   Ellipsis,
@@ -12,6 +13,7 @@ import {
   Thermometer,
 } from "lucide-react";
 import {
+  computeRoutePlayback,
   formatDuration,
   formatEtCheckpointTime,
   formatEtTimeOnly,
@@ -32,6 +34,8 @@ interface CheckpointDetailPanelProps {
   mode?: DataMode;
   loading?: boolean;
   hasFormErrors?: boolean;
+  forecastHourOffset?: number;
+  isForecastPlaying?: boolean;
   selectedCheckpointIndex: number | null;
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
 }
@@ -66,6 +70,8 @@ export function CheckpointDetailPanel({
   mode: _mode,
   loading = false,
   hasFormErrors = false,
+  forecastHourOffset = 0,
+  isForecastPlaying = false,
   selectedCheckpointIndex,
   onSelectCheckpoint,
 }: CheckpointDetailPanelProps) {
@@ -132,9 +138,21 @@ export function CheckpointDetailPanel({
     }
   }, [selectedCheckpointIndex, visibleCheckpoints]);
 
+  const playback = useMemo(
+    () =>
+      computeRoutePlayback(
+        route,
+        departureUtc,
+        forecastHourOffset,
+        isForecastPlaying,
+      ),
+    [route, departureUtc, forecastHourOffset, isForecastPlaying],
+  );
+
   useEffect(() => {
-    if (selectedCheckpointIndex === null) return;
-    const row = rowRefs.current[selectedCheckpointIndex];
+    const focusIdx = selectedCheckpointIndex ?? (playback.active ? playback.currentCheckpointIndex : null);
+    if (focusIdx === null) return;
+    const row = rowRefs.current[focusIdx];
     const container = tableScrollRef.current;
     if (!row || !container) return;
     const rowTop = row.getBoundingClientRect().top;
@@ -145,7 +163,15 @@ export function CheckpointDetailPanel({
     } else if (rowTop + row.offsetHeight > containerTop + container.clientHeight) {
       container.scrollTop += rowTop + row.offsetHeight - containerTop - container.clientHeight;
     }
-  }, [route?.id, selectedCheckpointIndex, collapsed, hazardsOnly, expandedAll]);
+  }, [
+    route?.id,
+    selectedCheckpointIndex,
+    playback.active,
+    playback.currentCheckpointIndex,
+    collapsed,
+    hazardsOnly,
+    expandedAll,
+  ]);
 
   if (loading && !route) return <CheckpointDetailSkeleton />;
   if (!route) return null;
@@ -154,7 +180,7 @@ export function CheckpointDetailPanel({
   const worstStretch = route.summary.worst_stretch ?? null;
   const hasMoreRows = visibleCheckpoints.length > DEFAULT_VISIBLE_ROWS;
   const displayedCheckpoints =
-    expandedAll || !hasMoreRows
+    expandedAll || playback.active || !hasMoreRows
       ? visibleCheckpoints
       : visibleCheckpoints.slice(0, DEFAULT_VISIBLE_ROWS);
 
@@ -331,6 +357,49 @@ export function CheckpointDetailPanel({
       </p>
       </div>
 
+      {!collapsed && playback.active && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-100 bg-[#F5F9FD] px-3.5 py-1.5 text-[11px]"
+        >
+          <div className="flex min-w-0 items-center gap-2 font-semibold text-slate-800">
+            {playback.arrived ? (
+              <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                <Check size={10} strokeWidth={3} aria-hidden="true" />
+              </span>
+            ) : (
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full animate-pulse"
+                style={{ backgroundColor: route.badge_color }}
+                aria-hidden="true"
+              />
+            )}
+            <span className="truncate tabular-nums">
+              {playback.arrived
+                ? `+${playback.hourOffset}h · Arrived at ${destinationName} (${playback.reachedCount}/${playback.totalCount})`
+                : `+${playback.hourOffset}h · Reached ${playback.reachedCount}/${playback.totalCount}${
+                    playback.currentCheckpointLabel
+                      ? ` · Next: ${playback.currentCheckpointLabel}`
+                      : ""
+                  }`}
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
+            {playback.totalDelayMinutes > 0 ? (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-900">
+                +{playback.totalDelayMinutes}m delay vs ETA
+              </span>
+            ) : (
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-bold text-emerald-800">
+                On schedule
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       {!collapsed && (
         <div
           ref={tableScrollRef}
@@ -340,7 +409,7 @@ export function CheckpointDetailPanel({
           onAnimationEnd={() => setRevealing(false)}
           className={`checkpoint-scroll transition-opacity focus:outline-none ${
             hasFormErrors ? "opacity-55 " : ""
-          }${expandedAll ? "overflow-x-auto" : "overflow-auto"}${
+          }${expandedAll && !playback.active ? "overflow-x-auto" : "overflow-auto"}${
             revealing ? " t-skeleton-reveal" : ""
           }`}
         >
@@ -365,6 +434,10 @@ export function CheckpointDetailPanel({
                 const isLast = cp.index === route.checkpoints[lastIdx]?.index;
                 const elevated = isElevatedRisk(cp.risk_level);
                 const selected = selectedCheckpointIndex === cp.index;
+                const pb = playback.active ? playback.byIndex[cp.index] : undefined;
+                const pbStatus = pb?.status;
+                const isReached = pbStatus === "reached";
+                const isCurrent = pbStatus === "current";
                 const hasRail = displayedCheckpoints.length > 1;
                 const railMode: "start" | "middle" | "end" =
                   rowIdx === 0
@@ -428,7 +501,16 @@ export function CheckpointDetailPanel({
                       }
                     }}
                     aria-pressed={selected}
-                    className={`cursor-pointer hover:bg-slate-50 focus:outline-none ${selected ? "bg-blue-50" : ""}`}
+                    data-progress={pbStatus ?? "idle"}
+                    className={`cursor-pointer hover:bg-slate-50 focus:outline-none ${
+                      selected
+                        ? "bg-blue-50"
+                        : isCurrent
+                          ? "bg-blue-50/55"
+                          : pbStatus === "upcoming"
+                            ? "opacity-75"
+                            : ""
+                    }`}
                   >
                     <td className="text-center tabular-nums text-slate-600">{cp.index}</td>
                     <td
@@ -441,15 +523,29 @@ export function CheckpointDetailPanel({
                           <span
                             className="checkpoint-rail"
                             data-rail={railMode}
+                            data-progress={pbStatus ?? "idle"}
                             aria-hidden="true"
                           />
                         )}
                         <span className="checkpoint-node" aria-hidden="true">
                           {isFirst ? (
                             <StartPinIcon color="#1D5FD1" />
+                          ) : isCurrent ? (
+                            <span
+                              className="checkpoint-node-live"
+                              style={{ "--node-color": elevated ? cp.risk_color : route.badge_color } as CSSProperties}
+                            />
+                          ) : isReached && !isLast ? (
+                            <span className="checkpoint-node-reached">
+                              <Check size={9} strokeWidth={3} />
+                            </span>
                           ) : isLast ? (
-                            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white">
-                              <Flag size={12} className="text-slate-600" />
+                            <span
+                              className={`flex h-4 w-4 items-center justify-center rounded-full ${
+                                isReached ? "bg-emerald-600 text-white" : "bg-white text-slate-600"
+                              }`}
+                            >
+                              <Flag size={11} />
                             </span>
                           ) : (
                             <span
@@ -460,21 +556,49 @@ export function CheckpointDetailPanel({
                         </span>
                         <span
                           className={`checkpoint-label ${
-                            isFirst ? "font-semibold text-slate-950" : "font-medium text-slate-900"
+                            isFirst || isCurrent ? "font-semibold text-slate-950" : "font-medium text-slate-900"
                           }`}
                         >
                           {cp.label}
                         </span>
                       </div>
                     </td>
-                    <td className="checkpoint-eta py-2 px-1.5 align-middle tabular-nums text-slate-700">
-                      <span className={isFirst || isLast ? "font-semibold text-slate-900" : ""}>
-                        {formatEtCheckpointTime(
-                          cp.eta_utc,
-                          departureUtc ?? route.checkpoints[0]?.eta_utc,
-                          isFirst,
+                    <td
+                      title={
+                        pb && pb.cumulativeDelayMinutes > 0
+                          ? `Scheduled ${formatEtCheckpointTime(
+                              cp.eta_utc,
+                              departureUtc ?? route.checkpoints[0]?.eta_utc,
+                              isFirst,
+                            )} ET · +${pb.cumulativeDelayMinutes}m weather delay`
+                          : undefined
+                      }
+                      className="checkpoint-eta py-2 px-1.5 align-middle tabular-nums text-slate-700"
+                    >
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className={isFirst || isLast || isCurrent ? "font-semibold text-slate-900" : ""}>
+                          {formatEtCheckpointTime(
+                            pb && pb.cumulativeDelayMinutes > 0 ? pb.adjustedEtaUtc : cp.eta_utc,
+                            departureUtc ?? route.checkpoints[0]?.eta_utc,
+                            isFirst,
+                          )}
+                        </span>
+                        {pb && isReached && (
+                          <span className="rounded bg-emerald-50 px-1 py-0.2 text-[9.5px] font-semibold text-emerald-700">
+                            Reached
+                          </span>
                         )}
-                      </span>
+                        {pb && isCurrent && (
+                          <span className="rounded bg-blue-100 px-1 py-0.2 text-[9.5px] font-semibold text-[#1D5FD1]">
+                            En route
+                          </span>
+                        )}
+                        {pb && pb.cumulativeDelayMinutes > 0 && (
+                          <span className="rounded bg-amber-100 px-1 py-0.2 text-[9.5px] font-bold text-amber-800">
+                            +{pb.cumulativeDelayMinutes}m
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td title={weatherDetails || undefined} className="whitespace-nowrap text-slate-700">
                       <div className="checkpoint-weather flex items-center gap-1.5">
