@@ -8,15 +8,21 @@ export function RouteComparisonSkeleton() {
       aria-label="Loading routes"
       className="comparison-panel flex flex-col gap-2"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-slate-200 bg-slate-50/75 px-3 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="rw-skeleton t-skel h-7 w-7 shrink-0 rounded-lg" />
+      <div className="grid grid-cols-1 overflow-hidden rounded-[10px] border border-slate-200 bg-white sm:grid-cols-[28%_1fr]">
+        <div className="flex items-center gap-2 border-b border-slate-200 bg-[#F5F9FD] px-3 py-2 sm:border-r sm:border-b-0">
+          <div className="rw-skeleton t-skel h-6 w-6 shrink-0 rounded-[7px]" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="rw-skeleton t-skel h-2.5 w-20 rounded" />
+            <div className="rw-skeleton t-skel h-3 w-12 rounded" />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="rw-skeleton t-skel h-4 w-52 max-w-full rounded" />
             <div className="rw-skeleton t-skel h-3 w-40 max-w-full rounded" />
           </div>
+          <div className="rw-skeleton t-skel h-7 w-28 shrink-0 rounded-lg" />
         </div>
-        <div className="rw-skeleton t-skel h-7 w-32 shrink-0 rounded-lg" />
       </div>
 
       <div className="dashboard-panel comparison-matrix-card overflow-hidden">

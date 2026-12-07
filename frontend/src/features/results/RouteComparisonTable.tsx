@@ -281,23 +281,31 @@ export function RouteComparisonTable({
   const isUnknown = recommendation?.severity_status === "unknown";
   const isOptimal = recommendation?.severity_status === "optimal";
 
-  const bannerClasses = isDanger
-    ? "border-red-200/80 bg-red-50/75"
-    : isUnknown
-      ? "border-amber-200/80 bg-amber-50/75"
-      : "border-emerald-200/80 bg-[#F0FDF7]";
-
   const iconBadgeClasses = isDanger
-    ? "bg-red-100/90 text-red-600"
+    ? "bg-red-50 text-red-700"
     : isUnknown
-      ? "bg-amber-100/90 text-amber-700"
-      : "bg-emerald-100/90 text-emerald-700";
+      ? "bg-amber-50 text-amber-700"
+      : "bg-emerald-50 text-emerald-700";
+
+  const bannerKicker = isDanger
+    ? "High-risk dispatch"
+    : isUnknown
+      ? "Incomplete forecast"
+      : isOptimal
+        ? "Optimal route"
+        : "Safer corridor";
+
+  const kickerClasses = isDanger
+    ? "text-red-700"
+    : isUnknown
+      ? "text-amber-700"
+      : "text-emerald-700";
 
   let plainContext = `${originName} → ${destinationName}`;
   if (recommendation?.severity_status === "recommended" && recommendedRoute && fastestRoute) {
-    plainContext = `${formatDuration(recommendedRoute.duration_seconds)} vs. ${formatDuration(fastestRoute.duration_seconds)} fastest · ${originName} → ${destinationName}`;
+    plainContext = `${formatDuration(recommendedRoute.duration_seconds)} vs ${formatDuration(fastestRoute.duration_seconds)}`;
   } else if (isOptimal && recommendedRoute) {
-    plainContext = `${Math.round(recommendedRoute.distance_miles)} mi · ~${Math.round(recommendedRoute.summary.severe_miles)} est. severe mi · ${originName} → ${destinationName}`;
+    plainContext = `${Math.round(recommendedRoute.distance_miles)} mi · ~${Math.round(recommendedRoute.summary.severe_miles)} est. severe mi`;
   } else if (recommendation?.subheadline) {
     plainContext = recommendation.subheadline;
   }
@@ -429,81 +437,88 @@ export function RouteComparisonTable({
       aria-label="Route comparison"
       className="comparison-panel flex flex-col gap-2"
     >
-      {/* Top recommendation banner card */}
+      {/* Top recommendation banner card (Draft 5: Aligned Segmented Grid) */}
       <div
         role="status"
         aria-live="polite"
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-2 shadow-2xs ${bannerClasses}`}
+        className="grid grid-cols-1 overflow-hidden rounded-[10px] border border-slate-200 bg-white shadow-2xs sm:grid-cols-[28%_1fr]"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="flex items-center gap-2 border-b border-slate-200 bg-[#F5F9FD] px-3 py-2 sm:border-r sm:border-b-0">
           <div
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${iconBadgeClasses}`}
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] ${iconBadgeClasses}`}
             aria-hidden="true"
           >
             {isDanger ? (
-              <AlertTriangle className="h-4 w-4" strokeWidth={2.1} />
+              <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2.1} />
             ) : isUnknown ? (
-              <HelpCircle className="h-4 w-4" strokeWidth={2.1} />
+              <HelpCircle className="h-3.5 w-3.5" strokeWidth={2.1} />
             ) : isOptimal ? (
-              <CheckCircle2 className="h-4 w-4" strokeWidth={2.1} />
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.1} />
             ) : (
-              <ShieldCheck className="h-4 w-4" strokeWidth={2.1} />
+              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={2.1} />
             )}
           </div>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {recommendation?.recommended_code && (
-                <span
-                  className="route-code"
-                  style={{ backgroundColor: recommendedRoute?.badge_color ?? "#1D5FD1" }}
-                >
-                  {recommendation.recommended_code}
-                </span>
-              )}
-              <p className="text-[13.5px] font-bold leading-snug tracking-[-0.01em] text-slate-900">
-                <TextSwap text={recommendation?.headline ?? `${routes.length} routes`} />
-              </p>
+          <div className="min-w-0">
+            <div className={`text-[10px] font-bold uppercase tracking-[0.04em] leading-tight ${kickerClasses}`}>
+              {bannerKicker}
             </div>
-            <p className="mt-0.5 truncate text-[11px] leading-tight text-slate-600 tabular-nums">
-              {plainContext}
-            </p>
+            <div className="truncate text-[12px] font-bold leading-tight text-slate-900">
+              {recommendation?.recommended_code
+                ? `Pick ${recommendation.recommended_code}`
+                : `${routes.length} routes`}
+            </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {routesRequested &&
-            routesReturned !== undefined &&
-            routesReturned < routesRequested && (
-              <span className="rounded-md bg-white/85 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200/80">
-                Only {routesReturned} routes found
-              </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold leading-snug tracking-[-0.01em] text-slate-900">
+              <TextSwap text={recommendation?.headline ?? `${routes.length} routes`} />
+            </p>
+            <p
+              title={plainContext}
+              className="mt-0.5 truncate text-[11px] leading-tight text-slate-500 tabular-nums"
+            >
+              {plainContext}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {routesRequested &&
+              routesReturned !== undefined &&
+              routesReturned < routesRequested && (
+                <span className="rounded-md bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200/80">
+                  Only {routesReturned} routes found
+                </span>
+              )}
+
+            {sortCol !== "recommended" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSortCol("recommended");
+                  setSortDir("asc");
+                }}
+                className="rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#1D5FD1] transition-colors hover:bg-blue-50 focus:outline-none"
+              >
+                Reset
+              </button>
             )}
 
-          {sortCol !== "recommended" && (
-            <button
-              type="button"
-              onClick={() => {
-                setSortCol("recommended");
-                setSortDir("asc");
-              }}
-              className="rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#1D5FD1] transition-colors hover:bg-blue-50 focus:outline-none"
-            >
-              Reset
-            </button>
-          )}
-
-          {onInspectWorst && (
-            <button
-              type="button"
-              onClick={onInspectWorst}
-              title={inspectLabel ?? undefined}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 focus:outline-none"
-            >
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-              <span>Inspect worst stretch</span>
-            </button>
-          )}
+            {onInspectWorst && (
+              <button
+                type="button"
+                onClick={onInspectWorst}
+                aria-label="Inspect worst stretch"
+                title={inspectLabel ?? "Inspect worst stretch"}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 focus:outline-none"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                <span>Inspect worst</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

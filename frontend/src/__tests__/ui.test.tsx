@@ -210,9 +210,11 @@ describe("Route Weather UI components", () => {
     );
 
     expect(screen.getByText(/20 min longer · avoids 38 severe miles/i)).toBeInTheDocument();
-    expect(screen.getByText(/6h 52m vs\. 6h 32m fastest/i)).toBeInTheDocument();
-    expect(screen.getAllByText("R1")).toHaveLength(2);
+    expect(screen.getByText(/6h 52m vs 6h 32m/i)).toBeInTheDocument();
+    expect(screen.getByText("R1")).toBeInTheDocument();
     expect(screen.getByText("R3")).toBeInTheDocument();
+    expect(screen.getByText(/Safer corridor/i)).toBeInTheDocument();
+    expect(screen.getByText(/Pick R1/i)).toBeInTheDocument();
     expect(screen.getByText(/Only 2 routes found/i)).toBeInTheDocument();
     expect(screen.getByText(/Updating routes\.\.\./i)).toBeInTheDocument();
     // Verify all 5 transposed metric rows render cleanly
