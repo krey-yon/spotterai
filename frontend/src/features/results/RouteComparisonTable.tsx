@@ -46,6 +46,87 @@ function RoadIcon({ className }: { className?: string }) {
   );
 }
 
+function RouteTruckIllustration({ accentColor }: { accentColor: string }) {
+  return (
+    <svg
+      viewBox="0 0 156 44"
+      fill="none"
+      aria-hidden="true"
+      className="rw-route-truck-svg mx-auto block h-[40px] w-[148px] max-w-full select-none"
+    >
+      {/* S-curved dashed highway path between origin pin and destination pin */}
+      <path
+        d="M 41 12 C 13 12, 13 30, 44 30 L 111 30 C 141 30, 141 40, 116 40"
+        stroke="#334155"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+        strokeDasharray="4.5 3.5"
+        className="rw-mini-route-dash"
+      />
+
+      {/* Top Origin Pin */}
+      <g>
+        <path
+          d="M 46 2 C 42.9 2 40.5 4.35 40.5 7.3 C 40.5 9.95 44.5 13.2 46 14.3 C 47.5 13.2 51.5 9.95 51.5 7.3 C 51.5 4.35 49.1 2 46 2 Z"
+          fill="#0F172A"
+        />
+        <circle cx="46" cy="7.1" r="2.2" fill="#FFFFFF" />
+        <circle cx="46" cy="12" r="1.4" fill="#0F172A" />
+      </g>
+
+      {/* Bottom Destination Pin */}
+      <g>
+        <path
+          d="M 111 29 C 107.9 29 105.5 31.35 105.5 34.3 C 105.5 36.95 109.5 40.2 111 41.3 C 112.5 40.2 116.5 36.95 116.5 34.3 C 116.5 31.35 114.1 29 111 29 Z"
+          fill={accentColor}
+        />
+        <circle cx="111" cy="34.1" r="2.2" fill="#FFFFFF" />
+        <circle
+          cx="111"
+          cy="40"
+          r="1.6"
+          fill={accentColor}
+          className="rw-mini-pin-dot"
+        />
+      </g>
+
+      {/* Animated Freight Truck (left-facing cab + cargo box + speed lines) */}
+      <g className="rw-mini-truck">
+        {/* Cab */}
+        <path
+          d="M 55 21.5 L 58.6 15.6 C 59 15 59.6 14.6 60.4 14.6 L 66.2 14.6 L 66.2 26.8 L 55 26.8 Z"
+          fill="#0F172A"
+        />
+        {/* Windshield cutout */}
+        <polygon points="60.4,16.2 64.5,16.2 64.5,20.8 57.5,20.8" fill="#F5F9FD" />
+
+        {/* Cargo box */}
+        <rect x="67.8" y="11.2" width="23.5" height="15.6" rx="1.6" fill="#0F172A" />
+        {/* Chassis seam line */}
+        <rect x="67.8" y="23.4" width="23.5" height="1.2" fill="#F5F9FD" />
+
+        {/* Rear speed lines (cutouts over cargo + trailing motion streaks) */}
+        <g strokeLinecap="round" strokeWidth="1.3">
+          <line x1="85.5" y1="14" x2="91.8" y2="14" stroke="#F5F9FD" />
+          <line x1="84" y1="16.6" x2="91.8" y2="16.6" stroke="#F5F9FD" />
+          <line x1="85.5" y1="19.2" x2="91.8" y2="19.2" stroke="#F5F9FD" />
+
+          <line x1="92.5" y1="14" x2="100.5" y2="14" stroke="#334155" className="rw-mini-speed rw-mini-speed-1" />
+          <line x1="92.5" y1="16.6" x2="102.5" y2="16.6" stroke={accentColor} className="rw-mini-speed rw-mini-speed-2" />
+          <line x1="92.5" y1="19.2" x2="99.5" y2="19.2" stroke="#334155" className="rw-mini-speed rw-mini-speed-3" />
+          <line x1="92.5" y1="21.8" x2="97.5" y2="21.8" stroke="#64748B" className="rw-mini-speed rw-mini-speed-4" />
+        </g>
+
+        {/* Wheels */}
+        <circle cx="61.5" cy="27.2" r="3" fill="#0F172A" stroke="#F5F9FD" strokeWidth="1" />
+        <circle cx="61.5" cy="27.2" r="1.2" fill="#FFFFFF" />
+        <circle cx="84.5" cy="27.2" r="3" fill="#0F172A" stroke="#F5F9FD" strokeWidth="1" />
+        <circle cx="84.5" cy="27.2" r="1.2" fill="#FFFFFF" />
+      </g>
+    </svg>
+  );
+}
+
 function TextSwap({ text, className }: { text: string; className?: string }) {
   const [displayed, setDisplayed] = useState(text);
   const [phase, setPhase] = useState<"idle" | "exit" | "enter-start">("idle");
@@ -194,6 +275,8 @@ export function RouteComparisonTable({
 
   const recommendedRoute = routes.find((r) => r.is_recommended) ?? null;
   const fastestRoute = routes.find((r) => r.is_fastest) ?? null;
+  const selectedRoute =
+    routes.find((r) => r.id === selectedRouteId) ?? recommendedRoute ?? routes[0] ?? null;
 
   const isDanger = recommendation?.severity_status === "danger";
   const isUnknown = recommendation?.severity_status === "unknown";
@@ -495,7 +578,9 @@ export function RouteComparisonTable({
                     scope="col"
                     className="comparison-metric-head bg-[#F5F9FD]"
                     aria-label="Comparison metrics"
-                  />
+                  >
+                    <RouteTruckIllustration accentColor={selectedRoute?.badge_color ?? "#1D5FD1"} />
+                  </th>
                   {routeDerived.map((item, idx) => {
                     const { route, selected } = item;
                     const afterSelected = selectedColIdx >= 0 && idx === selectedColIdx + 1;

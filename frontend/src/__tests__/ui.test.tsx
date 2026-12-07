@@ -232,11 +232,16 @@ describe("Route Weather UI components", () => {
     fireEvent.click(screen.getByText("Fastest"));
     expect(onSelectRoute).toHaveBeenCalledWith("r3");
 
-    // Selected R1 column carries data-selected="true"
+    // Selected R1 column carries data-selected="true" and animated route-truck SVG renders in corner cell
     expect(screen.getByRole("columnheader", { name: /Recommended/i })).toHaveAttribute(
       "data-selected",
       "true",
     );
+    expect(
+      screen.getByRole("columnheader", { name: "Comparison metrics" }).querySelector(
+        ".rw-route-truck-svg",
+      ),
+    ).not.toBeNull();
 
     // Sort by Arrival ET ascending -> R3 (6h 32m) moves before R1 (6h 52m) and Reset button appears
     fireEvent.click(screen.getByRole("button", { name: /Arrival/i }));
