@@ -250,6 +250,16 @@ export function App() {
             <div className="dashboard-recommendation">
               <RecommendationBanner
                 recommendation={data?.recommendation}
+                recommendedRoute={recommendedRoute}
+                activeRouteId={activeRoute?.id}
+                onSelectRecommended={
+                  recommendedRoute
+                    ? () => {
+                        setSelectedRouteId(recommendedRoute.id);
+                        setSelectedCheckpoint(null);
+                      }
+                    : undefined
+                }
                 mode={data?.mode ?? mode}
                 fetchedAtUtc={fetchedAtUtc}
                 loading={loading}

@@ -521,4 +521,98 @@ describe("Route Weather UI components", () => {
       });
     });
   });
+
+  describe("Agentation UI refinements", () => {
+    it("caps CheckpointDetailPanel to 10 rows by default, toggles full list, and auto-expands on deep selection", () => {
+      const fifteenCheckpoints = Array.from({ length: 15 }, (_, idx) => ({
+        index: idx + 1,
+        label: `MP ${(idx + 1) * 25}`,
+        lng: -75 - idx * 0.1,
+        lat: 40.5 + idx * 0.1,
+        distance_miles: idx * 25,
+        eta_utc: "2026-12-08T12:00:00Z",
+        elapsed_seconds: idx * 1800,
+        wind_mph: 15,
+        wind_dir: "NW",
+        rain_in_hr: 0,
+        snow_in_hr: 0,
+        temp_f: 32,
+        risk_level: "low" as const,
+        risk_label: "Low",
+        risk_score: 0,
+        risk_color: "#7DD3FC",
+        load_override_applied: false,
+        reasons: ["Conditions within normal limits"],
+      }));
+
+      const routeWith15: RouteOption = {
+        ...MOCK_ROUTES[0],
+        checkpoints: fifteenCheckpoints,
+      };
+
+      const { rerender } = render(
+        <CheckpointDetailPanel
+          route={routeWith15}
+          originName="Trenton, NJ"
+          destinationName="Buffalo, NY"
+          intervalMiles={25}
+          selectedCheckpointIndex={null}
+          onSelectCheckpoint={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText(/Showing 10 of 15 checkpoints/i)).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /Inspect checkpoint/i })).toHaveLength(10);
+
+      fireEvent.click(screen.getAllByRole("button", { name: /Show all 15/i }).at(-1)!);
+      expect(screen.getAllByRole("button", { name: /Inspect checkpoint/i })).toHaveLength(15);
+      expect(screen.getAllByRole("button", { name: /Show 10/i }).length).toBeGreaterThanOrEqual(1);
+
+      fireEvent.click(screen.getAllByRole("button", { name: /Show 10/i }).at(-1)!);
+      expect(screen.getAllByRole("button", { name: /Inspect checkpoint/i })).toHaveLength(10);
+
+      rerender(
+        <CheckpointDetailPanel
+          route={routeWith15}
+          originName="Trenton, NJ"
+          destinationName="Buffalo, NY"
+          intervalMiles={25}
+          selectedCheckpointIndex={14}
+          onSelectCheckpoint={vi.fn()}
+        />,
+      );
+
+      expect(screen.getAllByRole("button", { name: /Inspect checkpoint/i })).toHaveLength(15);
+      expect(screen.getByRole("button", { name: /Inspect checkpoint 14/i })).toBeInTheDocument();
+    });
+
+    it("renders route metrics and View quick-switch action in RecommendationBanner", () => {
+      const onSelectRecommended = vi.fn();
+      render(
+        <RecommendationBanner
+          loading={false}
+          mode="demo"
+          recommendedRoute={MOCK_ROUTES[0]}
+          activeRouteId="r3"
+          onSelectRecommended={onSelectRecommended}
+          recommendation={{
+            recommended_code: "R1",
+            fastest_code: "R3",
+            severity_status: "recommended",
+            headline: "20 min longer · avoids 38 severe miles",
+            subheadline: "Recommended route vs. fastest (6h 52m vs. 6h 32m), with 0 severe miles.",
+          }}
+        />,
+      );
+
+      expect(screen.getByText("R1")).toBeInTheDocument();
+      expect(screen.getByText("Recommended")).toBeInTheDocument();
+      expect(screen.getByText("0 severe mi")).toBeInTheDocument();
+      expect(screen.getByText(/6h 52m · 374 mi/i)).toBeInTheDocument();
+
+      const viewBtn = screen.getByRole("button", { name: /View R1/i });
+      fireEvent.click(viewBtn);
+      expect(onSelectRecommended).toHaveBeenCalledTimes(1);
+    });
+  });
 });

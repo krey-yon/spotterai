@@ -542,14 +542,6 @@ input[type="range"].rw-slider {
     font-size: 10px;
   }
 
-  .recommendation-card {
-    padding-block: 5px;
-  }
-
-  .recommendation-card p:first-child {
-    font-size: 15px;
-  }
-
   .route-status-chip,
   .route-inspect {
     min-height: 27px;
@@ -573,7 +565,7 @@ input[type="range"].rw-slider {
   }
 
   .checkpoint-table td {
-    padding-block: 2px;
+    padding-block: 4px;
   }
 }
 
