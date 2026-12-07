@@ -271,7 +271,7 @@ describe("Route Weather UI components", () => {
 
   it("renders checkpoint details and supports click, keyboard, and Jump to worst stretch", () => {
     const onSelectCheckpoint = vi.fn();
-    render(
+    const { container } = render(
       <CheckpointDetailPanel
         route={MOCK_ROUTES[0]}
         originName="Trenton, NJ"
@@ -284,6 +284,9 @@ describe("Route Weather UI components", () => {
 
     expect(screen.getByText(/2 checkpoints/i)).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Weather at truck ETA" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Data" })).not.toBeInTheDocument();
+    expect(container.querySelectorAll(".checkpoint-rail").length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll(".checkpoint-node").length).toBe(2);
     fireEvent.click(screen.getByLabelText("Checkpoint options"));
     const rowText = screen.getAllByText(/I-81 \/ MP 194/i).find((text) => text.closest("tr"))!;
     fireEvent.click(rowText);

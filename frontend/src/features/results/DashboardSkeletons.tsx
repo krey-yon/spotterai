@@ -89,7 +89,6 @@ export function CheckpointDetailSkeleton() {
               <th scope="col" className="px-1.5 py-2">ETA (ET)</th>
               <th scope="col">Weather</th>
               <th scope="col">Risk</th>
-              <th scope="col">Data</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -99,7 +98,10 @@ export function CheckpointDetailSkeleton() {
                   <div className="rw-skeleton t-skel mx-auto h-3 w-4 rounded" />
                 </td>
                 <td className="py-2">
-                  <div className="rw-skeleton t-skel h-3.5 w-36 rounded" />
+                  <div className="flex items-center gap-2">
+                    <div className="rw-skeleton t-skel h-2.5 w-2.5 shrink-0 rounded-full" />
+                    <div className="rw-skeleton t-skel h-3.5 w-36 rounded" />
+                  </div>
                 </td>
                 <td className="px-1.5 py-2">
                   <div className="rw-skeleton t-skel h-3 w-12 rounded" />
@@ -109,9 +111,6 @@ export function CheckpointDetailSkeleton() {
                 </td>
                 <td className="py-2">
                   <div className="rw-skeleton t-skel h-3 w-16 rounded" />
-                </td>
-                <td className="py-2">
-                  <div className="rw-skeleton t-skel h-4 w-10 rounded" />
                 </td>
               </tr>
             ))}

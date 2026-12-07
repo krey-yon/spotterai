@@ -480,16 +480,75 @@ tbody tr:last-child .comparison-value-cell[data-selected="true"] {
 }
 
 .checkpoint-table {
-  min-width: 465px;
+  min-width: 430px;
 }
 
 .checkpoint-table tbody {
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 .checkpoint-table td {
-  padding-block: 4px;
+  padding-block: 5px;
   line-height: 1.35;
+}
+
+.checkpoint-table td.checkpoint-name-cell {
+  padding-block: 0;
+}
+
+.checkpoint-step-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-block: 5px;
+}
+
+.checkpoint-rail {
+  position: absolute;
+  left: 7px;
+  width: 2px;
+  background-color: color-mix(in srgb, var(--rail-color, #4f46e5) 36%, white);
+  pointer-events: none;
+}
+
+.checkpoint-rail[data-rail="start"] {
+  top: 50%;
+  bottom: -1px;
+}
+
+.checkpoint-rail[data-rail="middle"] {
+  top: -1px;
+  bottom: -1px;
+}
+
+.checkpoint-rail[data-rail="end"] {
+  top: -1px;
+  bottom: 50%;
+}
+
+.checkpoint-node {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.checkpoint-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  border-width: 2px;
+  border-style: solid;
+  background-color: #ffffff;
+}
+
+.checkpoint-label {
+  min-width: 0;
 }
 
 .checkpoint-table th {
@@ -503,7 +562,7 @@ tbody tr:last-child .comparison-value-cell[data-selected="true"] {
 
 .checkpoint-reason {
   display: block;
-  max-width: 13ch;
+  max-width: 22ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -799,6 +858,14 @@ input[type="range"].rw-slider {
   .checkpoint-table td {
     padding-block: 4px;
   }
+
+  .checkpoint-table td.checkpoint-name-cell {
+    padding-block: 0;
+  }
+
+  .checkpoint-step-cell {
+    padding-block: 4px;
+  }
 }
 
 @media (min-width: 1000px) and (max-width: 1150px) {
@@ -818,11 +885,10 @@ input[type="range"].rw-slider {
   }
 
   .checkpoint-table th:first-child { width: 6%; }
-  .checkpoint-table th:nth-child(2) { width: 31%; }
+  .checkpoint-table th:nth-child(2) { width: 34%; }
   .checkpoint-table th:nth-child(3) { width: 16%; }
-  .checkpoint-table th:nth-child(4) { width: 25%; }
-  .checkpoint-table th:nth-child(5) { width: 14%; }
-  .checkpoint-table th:last-child { width: 8%; }
+  .checkpoint-table th:nth-child(4) { width: 26%; }
+  .checkpoint-table th:nth-child(5) { width: 18%; }
 
   .checkpoint-table td {
     font-size: 10px;
@@ -837,11 +903,6 @@ input[type="range"].rw-slider {
     white-space: nowrap;
   }
 
-  .checkpoint-table td:last-child .checkpoint-source {
-    padding-inline: 3px;
-    font-size: 9px;
-  }
-
   .checkpoint-table th:nth-child(5) {
     font-size: 9px;
   }
@@ -852,7 +913,7 @@ input[type="range"].rw-slider {
     text-overflow: ellipsis;
   }
 
-  .checkpoint-table td:nth-child(2) span {
+  .checkpoint-table td:nth-child(2) .checkpoint-label {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1036,14 +1097,13 @@ input[type="range"].rw-slider {
     padding-inline: 3px;
   }
 
-  .checkpoint-table th:first-child { width: 6%; }
-  .checkpoint-table th:nth-child(2) { width: 30%; }
+  .checkpoint-table th:first-child { width: 7%; }
+  .checkpoint-table th:nth-child(2) { width: 35%; }
   .checkpoint-table th:nth-child(3) { width: 19%; }
-  .checkpoint-table th:nth-child(4) { width: 22%; }
-  .checkpoint-table th:nth-child(5) { width: 13%; }
-  .checkpoint-table th:last-child { width: 10%; }
+  .checkpoint-table th:nth-child(4) { width: 23%; }
+  .checkpoint-table th:nth-child(5) { width: 16%; }
 
-  .checkpoint-table td:nth-child(2) span {
+  .checkpoint-table td:nth-child(2) .checkpoint-label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

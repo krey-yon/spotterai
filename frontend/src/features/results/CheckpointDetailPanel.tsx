@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AlertTriangle,
   ChevronDown,
@@ -7,7 +7,6 @@ import {
   CloudRain,
   Flag,
   HelpCircle,
-  MapPin,
   Snowflake,
   Wind,
   Thermometer,
@@ -37,6 +36,25 @@ interface CheckpointDetailPanelProps {
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
 }
 
+function StartPinIcon({ color }: { color: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 18"
+      width="14"
+      height="16"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <path
+        d="M8 1C4.69 1 2 3.69 2 7c0 4.25 5.15 8.95 5.65 9.38a.55.55 0 0 0 .7 0C8.85 15.95 14 11.25 14 7c0-3.31-2.69-6-6-6Z"
+        fill={color}
+      />
+      <circle cx="8" cy="7" r="2.3" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
 const DEFAULT_VISIBLE_ROWS = 10;
 
 export function CheckpointDetailPanel({
@@ -45,7 +63,7 @@ export function CheckpointDetailPanel({
   destinationName,
   departureUtc,
   intervalMiles,
-  mode,
+  mode: _mode,
   loading = false,
   hasFormErrors = false,
   selectedCheckpointIndex,
@@ -166,7 +184,7 @@ export function CheckpointDetailPanel({
       data-expanded={expandedAll && !collapsed}
       data-collapsed={collapsed}
     >
-      <div className="border-b border-slate-200 px-3 py-1">
+      <div className="border-b border-slate-200 px-3.5 py-2">
         <div className="flex items-center justify-between gap-1">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -339,15 +357,21 @@ export function CheckpointDetailPanel({
                 <th scope="col" className="py-2 px-1.5">ETA (ET)</th>
                 <th scope="col" aria-label="Weather at truck ETA">Weather<span className="checkpoint-heading-detail"> at truck ETA</span></th>
                 <th scope="col" aria-label="Risk reason">Risk<span className="checkpoint-heading-detail"> reason</span></th>
-                <th scope="col">Data</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-[13px]">
-              {displayedCheckpoints.map((cp) => {
+              {displayedCheckpoints.map((cp, rowIdx) => {
                 const isFirst = cp.index === 1;
                 const isLast = cp.index === route.checkpoints[lastIdx]?.index;
                 const elevated = isElevatedRisk(cp.risk_level);
                 const selected = selectedCheckpointIndex === cp.index;
+                const hasRail = displayedCheckpoints.length > 1;
+                const railMode: "start" | "middle" | "end" =
+                  rowIdx === 0
+                    ? "start"
+                    : isLast && rowIdx === displayedCheckpoints.length - 1
+                      ? "end"
+                      : "middle";
 
                 const isUnavailable = cp.risk_level === "unknown";
                 const hasSnow = !isUnavailable && (cp.snow_in_hr ?? 0) > 0;
@@ -386,13 +410,6 @@ export function CheckpointDetailPanel({
                       .join(" · ");
                 const reasons = cp.reasons.filter((reason) => reason !== "Conditions within normal limits").join(" · ");
                 const riskReason = reasons || (cp.risk_level === "low" ? "—" : cp.risk_label);
-                const dataBadge = isUnavailable
-                  ? "Unavailable"
-                  : mode === "demo"
-                    ? "Demo"
-                    : mode === "live"
-                      ? "Live"
-                      : "—";
 
                 return (
                   <tr
@@ -414,11 +431,40 @@ export function CheckpointDetailPanel({
                     className={`cursor-pointer hover:bg-slate-50 focus:outline-none ${selected ? "bg-blue-50" : ""}`}
                   >
                     <td className="text-center tabular-nums text-slate-600">{cp.index}</td>
-                    <td title={cp.label}>
-                      <div className="flex items-center gap-1.5 font-medium">
-                        {isFirst && <MapPin size={13} className="shrink-0 text-[#1D5FD1]" aria-hidden="true" />}
-                        {isLast && !isFirst && <Flag size={13} className="shrink-0 text-slate-600" aria-hidden="true" />}
-                        <span>{cp.label}</span>
+                    <td
+                      title={cp.label}
+                      className="checkpoint-name-cell"
+                      style={{ "--rail-color": route.badge_color } as CSSProperties}
+                    >
+                      <div className="checkpoint-step-cell">
+                        {hasRail && (
+                          <span
+                            className="checkpoint-rail"
+                            data-rail={railMode}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="checkpoint-node" aria-hidden="true">
+                          {isFirst ? (
+                            <StartPinIcon color="#1D5FD1" />
+                          ) : isLast ? (
+                            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white">
+                              <Flag size={12} className="text-slate-600" />
+                            </span>
+                          ) : (
+                            <span
+                              className="checkpoint-dot"
+                              style={{ borderColor: elevated ? cp.risk_color : route.badge_color }}
+                            />
+                          )}
+                        </span>
+                        <span
+                          className={`checkpoint-label ${
+                            isFirst ? "font-semibold text-slate-950" : "font-medium text-slate-900"
+                          }`}
+                        >
+                          {cp.label}
+                        </span>
                       </div>
                     </td>
                     <td className="checkpoint-eta py-2 px-1.5 align-middle tabular-nums text-slate-700">
@@ -438,14 +484,11 @@ export function CheckpointDetailPanel({
                       </div>
                     </td>
                     <td title={riskReason} className={elevated ? "font-semibold text-slate-900" : "text-slate-600"}>
-                      <span className="checkpoint-reason">{riskReason}</span>
-                    </td>
-                    <td>
-                      <span
-                        className={`checkpoint-source ${isUnavailable ? "text-slate-500" : ""}`}
-                      >
-                        {dataBadge}
-                      </span>
+                      {isUnavailable ? (
+                        <span className="checkpoint-source text-slate-500">Unavailable</span>
+                      ) : (
+                        <span className="checkpoint-reason">{riskReason}</span>
+                      )}
                     </td>
                   </tr>
                 );
