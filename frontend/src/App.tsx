@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, ExternalLink, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { CheckpointDetailPanel } from "./components/CheckpointDetailPanel";
 import { ControlBar } from "./components/ControlBar";
 import { isVerifiedLocation } from "./components/LocationCombobox";
 import { MapErrorBoundary } from "./components/MapErrorBoundary";
-import { RecommendationBanner } from "./components/RecommendationBanner";
 import { RouteComparisonTable } from "./components/RouteComparisonTable";
 import { RouteMap } from "./components/RouteMap";
 import { TopBar, type PresetLane } from "./components/TopBar";
@@ -55,7 +54,7 @@ export function App() {
     mode: "demo",
   };
 
-  const { data, loading, error, fetchedAtUtc, runAnalysis } =
+  const { data, loading, error, runAnalysis } =
     useRouteAnalysis(initialPayload);
   const { hourOffset, isPlaying, togglePlay, selectHour } = useForecastPlayer(6, 48);
 
@@ -138,8 +137,6 @@ export function App() {
 
   const activeRoute =
     data?.routes.find((r) => r.id === selectedRouteId) ?? data?.routes[0] ?? null;
-
-  const recommendedRoute = data?.routes.find((route) => route.is_recommended);
 
   const displayOrigin = data?.origin.name ?? origin.name;
   const displayDest = data?.destination.name ?? destination.name;
@@ -246,27 +243,6 @@ export function App() {
         )}
 
         <div className="dashboard-grid">
-          {(data?.recommendation || loading) && (
-            <div className="dashboard-recommendation">
-              <RecommendationBanner
-                recommendation={data?.recommendation}
-                recommendedRoute={recommendedRoute}
-                activeRouteId={activeRoute?.id}
-                onSelectRecommended={
-                  recommendedRoute
-                    ? () => {
-                        setSelectedRouteId(recommendedRoute.id);
-                        setSelectedCheckpoint(null);
-                      }
-                    : undefined
-                }
-                mode={data?.mode ?? mode}
-                fetchedAtUtc={fetchedAtUtc}
-                loading={loading}
-              />
-            </div>
-          )}
-
           <div className="dashboard-map">
             <MapErrorBoundary>
               <RouteMap
@@ -295,53 +271,22 @@ export function App() {
               selectedRouteId={activeRoute?.id ?? ""}
               originName={displayOrigin}
               destinationName={displayDest}
-              intervalMiles={data?.interval_miles ?? intervalMiles}
+              recommendation={data?.recommendation}
               routesRequested={data?.routes_requested}
               routesReturned={data?.routes_returned}
               isStale={isStale}
               loading={loading}
+              inspectLabel={
+                inspectTarget
+                  ? `Jump to ${inspectTarget.routeCode}'s worst stretch (${inspectTarget.label})`
+                  : null
+              }
+              onInspectWorst={inspectTarget ? handleInspectWorst : undefined}
               onSelectRoute={(routeId) => {
                 setSelectedRouteId(routeId);
                 setSelectedCheckpoint(null);
               }}
             />
-
-            {activeRoute && (
-              <div className="dashboard-panel route-status">
-                {recommendedRoute && (
-                  <button
-                    type="button"
-                    className="route-status-chip"
-                    onClick={() => {
-                      setSelectedRouteId(recommendedRoute.id);
-                      setSelectedCheckpoint(null);
-                    }}
-                  >
-                    <span className="route-code" style={{ backgroundColor: recommendedRoute.badge_color }}>
-                      {recommendedRoute.code}
-                    </span>
-                    Recommended
-                  </button>
-                )}
-                <span className="route-status-chip">
-                  <span className="route-code" style={{ backgroundColor: activeRoute.badge_color }}>
-                    {activeRoute.code}
-                  </span>
-                  Viewing
-                </span>
-                {inspectTarget && (
-                  <button
-                    type="button"
-                    onClick={handleInspectWorst}
-                    title={`Jump to ${inspectTarget.routeCode}'s worst stretch (${inspectTarget.label})`}
-                    className="route-inspect"
-                  >
-                    <ExternalLink size={14} aria-hidden="true" />
-                    Inspect worst stretch
-                  </button>
-                )}
-              </div>
-            )}
 
             <CheckpointDetailPanel
               route={activeRoute}

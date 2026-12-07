@@ -240,40 +240,6 @@ input[type="range"].rw-slider::-moz-range-thumb {
   line-height: 1.35;
 }
 
-.route-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 5px;
-  background-color: #f8fafc;
-}
-
-.route-status-chip,
-.route-inspect {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 8px;
-  border: 1px solid var(--rw-border);
-  border-radius: 6px;
-  background-color: var(--rw-surface);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.route-inspect {
-  margin-left: auto;
-  border-color: var(--rw-border-strong);
-  background-color: #eef3f8;
-}
-
-button.route-status-chip:hover,
-.route-inspect:hover {
-  background-color: #e8f0fb;
-}
-
 .checkpoint-table {
   min-width: 465px;
 }
@@ -460,21 +426,13 @@ input[type="range"].rw-slider {
 
   .dashboard-grid {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-areas:
-      "map recommendation"
-      "map results";
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "map results";
+    grid-template-rows: minmax(0, 1fr);
     column-gap: clamp(12px, 1.25vw, 22px);
   }
 
   .dashboard-map { grid-area: map; }
-  .dashboard-recommendation { grid-area: recommendation; }
   .dashboard-results { grid-area: results; min-height: 0; }
-
-  .dashboard-grid:not(:has(.dashboard-recommendation)) {
-    grid-template-areas: "map results";
-    grid-template-rows: auto;
-  }
 
   .dashboard-results .checkpoint-panel[data-collapsed="false"] {
     flex: 1 1 auto;
@@ -560,27 +518,6 @@ input[type="range"].rw-slider {
 
   main.dashboard-shell {
     padding-block: 5px 14px;
-  }
-
-  .comparison-header {
-    padding-block: 4px;
-  }
-
-  .comparison-header h2 {
-    font-size: 13px;
-  }
-
-  .route-status {
-    padding-block: 4px;
-  }
-
-  .comparison-estimate {
-    font-size: 10px;
-  }
-
-  .route-status-chip,
-  .route-inspect {
-    min-height: 27px;
   }
 
   .checkpoint-summary {
@@ -870,22 +807,6 @@ input[type="range"].rw-slider {
   .checkpoint-source {
     padding-inline: 3px;
     font-size: 9px;
-  }
-
-  .route-status {
-    gap: 4px;
-  }
-
-  .route-status-chip,
-  .route-inspect {
-    gap: 4px;
-    padding-inline: 5px;
-    font-size: 10px;
-    white-space: nowrap;
-  }
-
-  .route-inspect svg {
-    width: 12px;
   }
 
   .checkpoint-options .dashboard-icon-button,

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CheckpointDetailPanel } from "../CheckpointDetailPanel";
 import { ControlBar } from "../ControlBar";
 import { MapErrorBoundary } from "../MapErrorBoundary";
-import { RecommendationBanner } from "../RecommendationBanner";
 import { RouteComparisonTable } from "../RouteComparisonTable";
 import { RouteMap } from "../RouteMap";
 import { TopBar } from "../TopBar";
@@ -152,56 +151,53 @@ const MOCK_ROUTES: RouteOption[] = [
 ];
 
 describe("Route Weather UI components", () => {
-  it("renders the recommendation headline and live data provenance", () => {
-    render(
-      <RecommendationBanner
-        loading={false}
-        mode="live"
-        fetchedAtUtc="2026-12-08T11:05:00Z"
-        recommendation={{
-          recommended_code: "R1",
-          severity_status: "recommended",
-          headline: "20 min longer · avoids 38 severe miles",
-          subheadline: "Recommended route vs. fastest (6h 52m vs. 6h 32m).",
-        }}
-      />,
-    );
-    expect(screen.getByText(/20 min longer/i)).toBeInTheDocument();
-    expect(screen.getByText(/6h 52m vs\. 6h 32m/i)).toBeInTheDocument();
-    expect(screen.getByText(/Live · OSRM \+ Open-Meteo · Fetched/i)).toBeInTheDocument();
-  });
-
-  it("allows selecting and sorting routes in RouteComparisonTable", () => {
+  it("renders unified recommendation verdict and RouteComparisonTable without jargon", () => {
     const onSelectRoute = vi.fn();
+    const onInspectWorst = vi.fn();
     render(
       <RouteComparisonTable
         routes={MOCK_ROUTES}
         selectedRouteId="r1"
         originName="Trenton, NJ"
         destinationName="Buffalo, NY"
-        intervalMiles={25}
+        recommendation={{
+          recommended_code: "R1",
+          fastest_code: "R3",
+          severity_status: "recommended",
+          headline: "20 min longer · avoids 38 severe miles",
+          subheadline: "Recommended route vs. fastest (6h 52m vs. 6h 32m).",
+        }}
         routesRequested={3}
         routesReturned={2}
         loading={true}
+        inspectLabel="Jump to R3's worst stretch"
+        onInspectWorst={onInspectWorst}
         onSelectRoute={onSelectRoute}
       />,
     );
 
-    expect(screen.getByText("R1")).toBeInTheDocument();
+    expect(screen.getByText(/20 min longer · avoids 38 severe miles/i)).toBeInTheDocument();
+    expect(screen.getByText(/6h 52m vs\. 6h 32m fastest/i)).toBeInTheDocument();
+    expect(screen.getAllByText("R1")).toHaveLength(2);
     expect(screen.getByText("R3")).toBeInTheDocument();
-    expect(screen.getByText(/Provider returned 2 of 3 requested/i)).toBeInTheDocument();
-    expect(screen.getByText(/Est\. from 25-mi samples/i)).toBeInTheDocument();
-    expect(screen.getByText(/Refreshing routes & forecasts/i)).toBeInTheDocument();
+    expect(screen.getByText(/Only 2 routes found/i)).toBeInTheDocument();
+    expect(screen.getByText(/Updating routes\.\.\./i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Distance" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Route ranking and sort options/i }));
-    expect(screen.getByRole("button", { name: /Avg risk/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Route ranking and sort options/i }));
+
+    // Verify technical jargon removed
+    expect(screen.queryByText(/Est\. from 25-mi samples/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/OSRM/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Avg risk/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Provider returned/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Inspect worst stretch/i }));
+    expect(onInspectWorst).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByText("Fastest"));
     expect(onSelectRoute).toHaveBeenCalledWith("r3");
 
-    // Sort by ETA (duration) ascending -> R3 (6h 32m) moves before R1 (6h 52m) and Reset button appears
-    fireEvent.click(screen.getByRole("button", { name: /ETA \(duration\)/i }));
+    // Sort by Arrival ascending -> R3 (6h 32m) moves before R1 (6h 52m) and Reset button appears
+    fireEvent.click(screen.getByRole("button", { name: "Arrival" }));
     const rows = screen.getAllByRole("row");
     expect(rows[1]).toHaveTextContent("R3");
     expect(screen.getByRole("button", { name: /^Reset$/i })).toBeInTheDocument();
@@ -366,7 +362,6 @@ describe("Route Weather UI components", () => {
           selectedRouteId="r3"
           originName="Trenton, NJ"
           destinationName="Buffalo, NY"
-          intervalMiles={25}
           isStale={true}
           loading={false}
           onSelectRoute={vi.fn()}
@@ -388,7 +383,7 @@ describe("Route Weather UI components", () => {
       </div>,
     );
 
-    expect(screen.getByText(/Outdated — inputs changed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Inputs changed — click Calculate Routes to update/i)).toBeInTheDocument();
     expect(screen.getByText(/Route lines · risk at truck ETA/i)).toBeInTheDocument();
     expect(screen.getByText(/Map overlay · forecast/i)).toBeInTheDocument();
     expect(screen.getByText("Forecast map")).toBeInTheDocument();
@@ -599,35 +594,6 @@ describe("Route Weather UI components", () => {
 
       expect(screen.getAllByRole("button", { name: /Inspect checkpoint/i })).toHaveLength(15);
       expect(screen.getByRole("button", { name: /Inspect checkpoint 14/i })).toBeInTheDocument();
-    });
-
-    it("renders route metrics and View quick-switch action in RecommendationBanner", () => {
-      const onSelectRecommended = vi.fn();
-      render(
-        <RecommendationBanner
-          loading={false}
-          mode="demo"
-          recommendedRoute={MOCK_ROUTES[0]}
-          activeRouteId="r3"
-          onSelectRecommended={onSelectRecommended}
-          recommendation={{
-            recommended_code: "R1",
-            fastest_code: "R3",
-            severity_status: "recommended",
-            headline: "20 min longer · avoids 38 severe miles",
-            subheadline: "Recommended route vs. fastest (6h 52m vs. 6h 32m), with 0 severe miles.",
-          }}
-        />,
-      );
-
-      expect(screen.getByText("R1")).toBeInTheDocument();
-      expect(screen.getByText("Recommended")).toBeInTheDocument();
-      expect(screen.getByText("0 severe mi")).toBeInTheDocument();
-      expect(screen.getByText(/6h 52m · 374 mi/i)).toBeInTheDocument();
-
-      const viewBtn = screen.getByRole("button", { name: /View R1/i });
-      fireEvent.click(viewBtn);
-      expect(onSelectRecommended).toHaveBeenCalledTimes(1);
     });
 
     it("renders TopBar as a draggable corner Floating Action Button without header logo/title", () => {
