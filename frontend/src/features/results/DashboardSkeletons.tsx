@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { ListOrdered, Loader2 } from "lucide-react";
 
 export function RouteComparisonSkeleton() {
   return (
@@ -84,7 +84,9 @@ export function CheckpointDetailSkeleton() {
         <table className="dashboard-table checkpoint-table" aria-hidden="true">
           <thead className="bg-slate-50/95">
             <tr className="border-b border-slate-200 text-xs font-semibold text-slate-400">
-              <th scope="col" className="w-8 py-2 pl-4 pr-1.5">#</th>
+              <th scope="col" className="w-8 px-1.5 py-2 text-center">
+                <ListOrdered size={13} className="mx-auto text-slate-400" aria-hidden="true" />
+              </th>
               <th scope="col" className="px-1.5 py-2">Checkpoint</th>
               <th scope="col" className="px-1.5 py-2">ETA (ET)</th>
               <th scope="col">Weather</th>

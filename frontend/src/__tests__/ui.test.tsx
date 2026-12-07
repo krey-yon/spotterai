@@ -1213,7 +1213,7 @@ describe("Route Weather UI components", () => {
       expect(screen.getByText(/78% covered/i)).toBeInTheDocument();
       expect(screen.getByText(/Dec 11 · 00:08 ET/i)).toBeInTheDocument();
       expect(screen.getByText(/Est\. from 50-mi checkpoints/i)).toBeInTheDocument();
-      expect(screen.getByText(/commercial truck restrictions/i)).toBeInTheDocument();
+      expect(screen.queryByText(/commercial truck restrictions/i)).not.toBeInTheDocument();
       expect(screen.getByText(/Showing last valid trip/i)).toBeInTheDocument();
       expect(screen.getAllByText(/Forecast unavailable/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText("Unavailable")).toBeInTheDocument();
@@ -1759,6 +1759,7 @@ describe("Route Weather UI components", () => {
         />,
       );
 
+      expect(screen.getByRole("columnheader", { name: "Stop number" })).toBeInTheDocument();
       expect(screen.getByText("Normal highway run")).toBeInTheDocument();
       expect(screen.getByText("Low visibility · slow down")).toBeInTheDocument();
       expect(screen.getByText("Unavailable")).toBeInTheDocument();

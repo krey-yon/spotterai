@@ -196,7 +196,6 @@ export function RouteComparisonTable({
   destinationName,
   departureUtc,
   intervalMiles,
-  routingDisclaimer,
   recommendation,
   routesRequested,
   routesReturned,
@@ -716,16 +715,10 @@ export function RouteComparisonTable({
           )}
         </div>
 
-        {(routingDisclaimer || hasPartialForecast) && routes.length > 0 && (
+        {hasPartialForecast && routes.length > 0 && (
           <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-1.5 text-[10.5px] leading-snug text-slate-600">
-            {hasPartialForecast && (
-              <span className="mr-2 font-medium text-slate-700">
-                *0 mi* on partial rows counts only measured miles inside the forecast window.
-              </span>
-            )}
-            <span>
-              {routingDisclaimer ??
-                "Driving times only — commercial truck restrictions and border delays are not verified."}
+            <span className="font-medium text-slate-700">
+              *0 mi* on partial rows counts only measured miles inside the forecast window.
             </span>
           </div>
         )}

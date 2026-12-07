@@ -8,6 +8,7 @@ import {
   CloudRain,
   Flag,
   HelpCircle,
+  ListOrdered,
   Snowflake,
   Wind,
   Thermometer,
@@ -428,7 +429,9 @@ export function CheckpointDetailPanel({
           <table className="dashboard-table checkpoint-table">
             <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
               <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
-                <th scope="col" className="py-2 pl-4 pr-1.5 w-8">#</th>
+                <th scope="col" aria-label="Stop number" className="py-2 px-1.5 w-8 text-center">
+                  <ListOrdered size={13} className="mx-auto text-slate-500" aria-hidden="true" />
+                </th>
                 <th scope="col" className="py-2 px-1.5">
                   Checkpoint{" "}
                   <span className="checkpoint-heading-detail font-normal text-slate-600">
