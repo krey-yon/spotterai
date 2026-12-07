@@ -424,7 +424,7 @@ export function LocationCombobox({
           )}
 
           {visibleOptions.length > 0 && (
-            <ul role="presentation" className="max-h-72 space-y-0.5 overflow-y-auto">
+            <ul role="presentation" className="no-scrollbar max-h-72 space-y-0.5 overflow-y-auto">
               {visibleOptions.map((item, idx) => {
                 const active = idx === activeIndex;
                 const selected = isSelectedOption(item);
