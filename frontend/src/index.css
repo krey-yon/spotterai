@@ -694,7 +694,7 @@ tbody tr:last-child .comparison-value-cell[data-selected="true"] {
 
 .checkpoint-reason {
   display: block;
-  max-width: 22ch;
+  max-width: 28ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

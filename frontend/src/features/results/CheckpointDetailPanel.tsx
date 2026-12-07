@@ -17,13 +17,25 @@ import {
   formatDuration,
   formatEtCheckpointTime,
   formatEtTimeOnly,
+  getCheckpointRiskGuidance,
   isElevatedRisk,
   type Checkpoint,
   type CheckpointInterval,
   type DataMode,
+  type RiskGuidanceTone,
   type RouteOption,
 } from "../../domain";
 import { CheckpointDetailSkeleton } from "./DashboardSkeletons";
+
+const GUIDANCE_TONE_CLASSES: Record<RiskGuidanceTone, string> = {
+  low: "font-normal text-slate-500",
+  ice: "font-medium text-sky-700",
+  moderate: "font-semibold text-[#1D5FD1]",
+  high: "font-semibold text-purple-700",
+  severe: "font-bold text-[#C93B3B]",
+  no_travel: "font-bold text-slate-950",
+  unknown: "font-normal text-slate-500",
+};
 
 interface CheckpointDetailPanelProps {
   route: RouteOption | null;
@@ -481,8 +493,7 @@ export function CheckpointDetailPanel({
                     ]
                       .filter(Boolean)
                       .join(" · ");
-                const reasons = cp.reasons.filter((reason) => reason !== "Conditions within normal limits").join(" · ");
-                const riskReason = reasons || (cp.risk_level === "low" ? "—" : cp.risk_label);
+                const riskGuidance = getCheckpointRiskGuidance(cp);
 
                 return (
                   <tr
@@ -607,11 +618,14 @@ export function CheckpointDetailPanel({
                         {(weatherLabel !== "Temperature" || isUnavailable || cp.temp_f === null) && <span>{weatherLabel}</span>}
                       </div>
                     </td>
-                    <td title={riskReason} className={elevated ? "font-semibold text-slate-900" : "text-slate-600"}>
+                    <td title={riskGuidance.detail} className={GUIDANCE_TONE_CLASSES[riskGuidance.tone]}>
                       {isUnavailable ? (
-                        <span className="checkpoint-source text-slate-500">Unavailable</span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="checkpoint-source text-slate-500">Unavailable</span>
+                          <span className="checkpoint-reason text-[11.5px] text-slate-500">Check NWS</span>
+                        </span>
                       ) : (
-                        <span className="checkpoint-reason">{riskReason}</span>
+                        <span className="checkpoint-reason">{riskGuidance.text}</span>
                       )}
                     </td>
                   </tr>

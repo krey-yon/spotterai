@@ -9,6 +9,7 @@ import {
   computeRoutePlayback,
   etLocalInputToUtcIso,
   formatEtTimeOnly,
+  getCheckpointRiskGuidance,
   getDefaultLiveDepartureUtc,
   parseUrlTripState,
   resolveModeForLocations,
@@ -1560,6 +1561,210 @@ describe("Route Weather UI components", () => {
       expect(screen.getByText(/\+\d+m delay vs ETA/i)).toBeInTheDocument();
       expect(screen.getByText("Reached")).toBeInTheDocument();
       expect(screen.getByText("En route")).toBeInTheDocument();
+    });
+
+    it("renders Option C Driver / Dispatch Guidance across all risk tiers and sub-threshold states", () => {
+      const baseCp = MOCK_ROUTES[0].checkpoints[0];
+
+      // Low sub-threshold variants
+      expect(getCheckpointRiskGuidance(baseCp)).toMatchObject({
+        text: "Normal highway run",
+        tone: "low",
+      });
+      expect(
+        getCheckpointRiskGuidance({ ...baseCp, temp_f: 28 }),
+      ).toMatchObject({
+        text: "Watch bridges (≤32°F)",
+        tone: "ice",
+      });
+      expect(
+        getCheckpointRiskGuidance({ ...baseCp, temp_f: 31, snow_in_hr: 0.22 }),
+      ).toMatchObject({
+        text: "Light snow · slick spots",
+        tone: "ice",
+      });
+      expect(
+        getCheckpointRiskGuidance({ ...baseCp, temp_f: 35, snow_in_hr: 0.08 }),
+      ).toMatchObject({
+        text: "Wet roads · light snow",
+        tone: "low",
+      });
+      expect(
+        getCheckpointRiskGuidance({ ...baseCp, temp_f: 38, rain_in_hr: 0.05 }),
+      ).toMatchObject({
+        text: "Wet pavement",
+        tone: "low",
+      });
+      expect(
+        getCheckpointRiskGuidance({ ...baseCp, temp_f: 31, rain_in_hr: 0.04 }),
+      ).toMatchObject({
+        text: "Black ice alert (≤32°F)",
+        tone: "ice",
+      });
+      expect(
+        getCheckpointRiskGuidance({ ...baseCp, temp_f: 42, wind_mph: 19 }),
+      ).toMatchObject({
+        text: "Minor crosswind",
+        tone: "low",
+      });
+
+      // Moderate variants
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "moderate",
+          wind_mph: 29,
+          reasons: ["Wind 29 mph (Moderate)"],
+        }),
+      ).toMatchObject({
+        text: "Moderate crosswind",
+        tone: "moderate",
+      });
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "moderate",
+          snow_in_hr: 0.58,
+          reasons: ["Snow 0.58 in/hr (Moderate)"],
+        }),
+      ).toMatchObject({
+        text: "Steady snow · reduce speed",
+        tone: "moderate",
+      });
+
+      // High single & compound variants
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "high",
+          snow_in_hr: 1.35,
+          reasons: ["Snow 1.35 in/hr (High)"],
+        }),
+      ).toMatchObject({
+        text: "Low visibility · slow down",
+        tone: "high",
+      });
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "high",
+          snow_in_hr: 1.2,
+          wind_mph: 36,
+          reasons: ["Snow 1.2 in/hr (High)", "Wind 36 mph (High)"],
+        }),
+      ).toMatchObject({
+        text: "Blowing snow · slow down",
+        tone: "high",
+      });
+
+      // Severe load override vs whiteout + load
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "severe",
+          wind_mph: 39,
+          load_override_applied: true,
+          reasons: ["Wind 39 mph + load >40k lb (Severe)"],
+        }),
+      ).toMatchObject({
+        text: "Rollover risk (>40k lb)",
+        tone: "severe",
+      });
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "severe",
+          snow_in_hr: 2.15,
+          wind_mph: 38,
+          load_override_applied: true,
+          reasons: ["Snow 2.15 in/hr (Severe)"],
+        }),
+      ).toMatchObject({
+        text: "Whiteout + rollover risk",
+        tone: "severe",
+      });
+
+      // No Travel variants
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "no_travel",
+          wind_mph: 48,
+          load_override_applied: true,
+          reasons: ["Wind 48 mph + load >30k lb (No Travel)"],
+        }),
+      ).toMatchObject({
+        text: "Do not travel · load wind limit",
+        tone: "no_travel",
+      });
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "no_travel",
+          wind_mph: 40,
+          reasons: ["Extreme road closure (No Travel)"],
+        }),
+      ).toMatchObject({
+        text: "Do not travel · delay departure",
+        tone: "no_travel",
+      });
+
+      // Unknown
+      expect(
+        getCheckpointRiskGuidance({
+          ...baseCp,
+          risk_level: "unknown",
+          wind_mph: null,
+          rain_in_hr: null,
+          snow_in_hr: null,
+          temp_f: null,
+          reasons: ["Forecast unavailable at ETA"],
+        }),
+      ).toMatchObject({
+        text: "Unverified · check NWS",
+        tone: "unknown",
+      });
+
+      // Rendered CheckpointDetailPanel shows Option C guidance (including Unknown Check NWS) without "—" placeholders
+      const routeWithUnknown: RouteOption = {
+        ...MOCK_ROUTES[0],
+        checkpoints: [
+          MOCK_ROUTES[0].checkpoints[0],
+          MOCK_ROUTES[0].checkpoints[1],
+          {
+            ...MOCK_ROUTES[0].checkpoints[1],
+            index: 3,
+            label: "Buffalo, NY (Destination)",
+            risk_level: "unknown",
+            risk_label: "Unknown",
+            risk_score: null,
+            wind_mph: null,
+            rain_in_hr: null,
+            snow_in_hr: null,
+            temp_f: null,
+            reasons: ["Forecast unavailable at ETA"],
+          },
+        ],
+      };
+
+      const { container } = render(
+        <CheckpointDetailPanel
+          route={routeWithUnknown}
+          originName="Trenton, NJ"
+          destinationName="Buffalo, NY"
+          departureUtc="2026-12-08T11:00:00Z"
+          intervalMiles={25}
+          selectedCheckpointIndex={null}
+          onSelectCheckpoint={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText("Normal highway run")).toBeInTheDocument();
+      expect(screen.getByText("Low visibility · slow down")).toBeInTheDocument();
+      expect(screen.getByText("Unavailable")).toBeInTheDocument();
+      expect(screen.getByText("Check NWS")).toBeInTheDocument();
+      expect(container.querySelectorAll(".checkpoint-reason")).toHaveLength(3);
+      expect(screen.queryByText("—")).not.toBeInTheDocument();
     });
   });
 });
