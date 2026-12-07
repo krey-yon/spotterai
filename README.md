@@ -90,8 +90,9 @@ cd frontend
 
 ## Deployment
 
+- **Backend (Coolify)**: Use the Docker Compose build pack with the repository root as the base directory and `/docker-compose.coolify.yml` as the Compose location. Assign the API domain to the `backend` service on internal port `8000`. Set `API_HOSTNAME` to that hostname and `FRONTEND_ORIGINS` to the comma-separated HTTPS origins of the Vercel frontend, including any custom domain. Coolify generates the Django secret. The Compose stack runs Valkey on a private network with a persistent volume so API workers share their cache and idempotency keys.
+- **Frontend (Vercel)**: Import the same repository with `frontend/` as the root directory, select the Vite preset, and set the production environment variable `VITE_API_BASE_URL` to the Coolify API origin. The build command is `pnpm build` and the output directory is `dist`. After building, check the API's `/api/health/` endpoint and run a Demo analysis from the Vercel site.
 - **Backend (Render)**: Deploy using `render.yaml` (`gunicorn config.wsgi:application`). Optionally set `ORS_API_KEY` or `MAPBOX_ACCESS_TOKEN` for commercial heavy-truck routing; without keys, free OSRM + Photon + Open-Meteo are used automatically.
-- **Frontend (Vercel)**: Import `frontend/` with build command `pnpm build`, output directory `dist`, and environment variable `VITE_API_BASE_URL=https://<your-backend-url>`. `frontend/vercel.json` handles SPA rewrites.
 - **Docker Compose**: Run `docker compose up --build` and visit `http://localhost:3000`.
 
 ---

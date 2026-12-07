@@ -11,6 +11,8 @@ __pycache__/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
+.vercel/
 
 # Environment & local OS files
 .env

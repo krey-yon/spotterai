@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Route Weather — Why Risk Reasons Show "—" & Complete Copy Guide</title>
+  <style>
+    :root {
+      --bg: #f3f6fa;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --surface-blue: #f5f9fd;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --brand: #1d5fd1;
+      --brand-soft: #eff6ff;
+      --low: #0284c7;
+      --low-bg: #e0f2fe;
+      --mod: #2563eb;
+      --mod-bg: #dbeafe;
+      --high: #7e22ce;
+      --high-bg: #f3e8ff;
+      --severe: #c93b3b;
+      --severe-bg: #fee2e2;
+      --notravel: #334155;
+      --notravel-bg: #e2e8f0;
+      --unknown: #64748b;
+      --unknown-bg: #f1f5f9;
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86em;
+      background: #eef2f7;
+      color: #1e293b;
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+      display: grid;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      overflow: hidden;
+    }
+
+    .hero {
+      padding: 22px 24px;
+      background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--brand);
+      background: var(--brand-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    h1 {
+      margin: 10px 0 8px;
+      font-size: 22px;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 860px;
+    }
+
+    .section-head {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-soft);
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .section-sub {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .cause-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+      padding: 18px 20px;
+    }
+
+    .cause-box {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 14px 16px;
+      background: #ffffff;
+    }
+
+    .cause-box.highlight {
+      border-color: #bfdbfe;
+      background: #f8fbff;
+    }
+
+    .cause-label {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--brand);
+      margin-bottom: 6px;
+    }
+
+    .cause-box h3 {
+      margin: 0 0 6px;
+      font-size: 14px;
+    }
+
+    .cause-box p,
+    .cause-box ul {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .cause-box ul {
+      padding-left: 18px;
+      margin-top: 6px;
+      display: grid;
+      gap: 4px;
+    }
+
+    .mismatch-banner {
+      margin: 0 20px 18px;
+      padding: 12px 15px;
+      border-radius: 8px;
+      border: 1px solid #fde68a;
+      background: #fffbeb;
+      color: #78350f;
+      font-size: 13px;
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-group {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .pill-btn {
+      border: 0;
+      border-left: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .pill-btn:first-child {
+      border-left: 0;
+    }
+
+    .pill-btn:hover {
+      background: #f8fafc;
+      color: var(--text);
+    }
+
+    .pill-btn.active {
+      background: var(--brand);
+      color: #ffffff;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 12.5px;
+    }
+
+    thead th {
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 9px 12px;
+      white-space: nowrap;
+    }
+
+    tbody td {
+      border-bottom: 1px solid #f1f5f9;
+      padding: 9px 12px;
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    .tone-low { color: #0369a1; background: var(--low-bg); }
+    .tone-mod { color: #1d4ed8; background: var(--mod-bg); }
+    .tone-high { color: var(--high); background: var(--high-bg); }
+    .tone-severe { color: var(--severe); background: var(--severe-bg); }
+    .tone-notravel { color: #1e293b; background: var(--notravel-bg); }
+    .tone-unknown { color: #475569; background: var(--unknown-bg); }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Timeline mockup matching Route Checkpoints UI */
+    .preview-shell {
+      padding: 18px 20px;
+      background: var(--bg);
+    }
+
+    .cp-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+
+    .cp-card-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .route-pill {
+      display: inline-flex;
+      min-width: 30px;
+      justify-content: center;
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 750;
+    }
+
+    .cp-table td {
+      padding: 7px 10px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .cp-table td.step-td {
+      padding-block: 0;
+    }
+
+    .step-cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding-block: 7px;
+    }
+
+    .step-rail {
+      position: absolute;
+      left: 7px;
+      width: 2px;
+      background: color-mix(in srgb, var(--rail-color) 36%, white);
+    }
+
+    .step-rail.start { top: 50%; bottom: -1px; }
+    .step-rail.middle { top: -1px; bottom: -1px; }
+    .step-rail.end { top: -1px; bottom: 50%; }
+
+    .step-node {
+      position: relative;
+      z-index: 1;
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+    }
+
+    .step-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 2px solid var(--node-color);
+    }
+
+    .reason-quiet-low { color: #64748b; font-weight: 500; }
+    .reason-quiet-ice { color: #0369a1; font-weight: 600; }
+    .reason-quiet-mod { color: #1d4ed8; font-weight: 600; }
+    .reason-quiet-high { color: #7e22ce; font-weight: 700; }
+    .reason-quiet-severe { color: #c93b3b; font-weight: 700; }
+    .reason-quiet-stop { color: #0f172a; font-weight: 700; }
+
+    .footer-note {
+      padding: 16px 20px;
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <span class="eyebrow">Route Weather · Checkpoint UX &amp; Risk Rules</span>
+      <h1>Why <code>Risk reason</code> shows “—” on snowy/breezy rows, and what to show instead</h1>
+      <p class="lead">
+        Even when the Weather column says <code>❄️ 29°F Snow</code>, rows show <code>—</code> in <strong>Risk reason</strong> whenever snowfall, rain, and wind fall below the <code>Moderate</code> threshold. Here is the exact code behavior and recommended copy for every risk tier.
+      </p>
+    </header>
+
+    <!-- Section 1: Root Cause -->
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">1. Why <code>Risk reason</code> is currently empty (<code>—</code>)</h2>
+          <p class="section-sub">Two separate rules combine to blank out rows below Moderate thresholds.</p>
+        </div>
+      </div>
+
+      <div class="cause-grid">
+        <div class="cause-box">
+          <span class="cause-label">Backend · routing/domain/risk.py</span>
+          <h3>Thresholds treat light weather as zero hazard</h3>
+          <p><code>evaluate_checkpoint_risk()</code> only adds a reason when a factor clears <code>RiskLevel.LOW</code>:</p>
+          <ul>
+            <li>Wind: needs <strong>&ge; 25 mph</strong> (<code>MODERATE</code>)</li>
+            <li>Rain: needs <strong>&ge; 0.10 in/hr</strong> (<code>MODERATE</code>)</li>
+            <li>Snow: needs <strong>&ge; 0.50 in/hr</strong> (<code>MODERATE</code>)</li>
+            <li>Otherwise it returns <code>reasons = ["Conditions within normal limits"]</code>.</li>
+          </ul>
+        </div>
+
+        <div class="cause-box highlight">
+          <span class="cause-label">Frontend · CheckpointDetailPanel.tsx</span>
+          <h3>UI strips the normal-limits fallback string</h3>
+          <p>Lines 396–397 intentionally hide boilerplate text so elevated rows stand out:</p>
+          <ul>
+            <li>Filters out <code>"Conditions within normal limits"</code>.</li>
+            <li>If nothing remains and <code>risk_level === "low"</code>, renders <code>—</code>.</li>
+            <li>So any row with <code>0.01–0.49 in/hr</code> snow shows <code>Snow</code> on the left, but <code>—</code> on the right.</li>
+          </ul>
+        </div>
+
+        <div class="cause-box">
+          <span class="cause-label">Visual Confounder</span>
+          <h3>Weather icon &amp; Risk column disagree at a glance</h3>
+          <p>In Demo R1 (US-202 → US-219), snow is <code>0.15–0.45 in/hr</code> at <code>26–32°F</code>:</p>
+          <ul>
+            <li>Weather column triggers snow on any <code>snow_in_hr &gt; 0</code>.</li>
+            <li>Risk threshold waits until <code>&ge; 0.50 in/hr</code>.</li>
+            <li>A dispatcher sees <code>❄️ 28°F Snow</code> next to <code>—</code> and wonders if data failed to load.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="mismatch-banner">
+        <strong>Design takeaway:</strong> Keep <code>RiskLevel.LOW</code> green/neutral for routing math, but stop rendering <code>—</code> in <strong>Risk reason</strong> when light precipitation, freezing temps, or sub-threshold gusts exist — and replace <code>—</code> on truly dry miles with concise status copy.
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive Taxonomy -->
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">2. Suggested <code>Risk reason</code> copy for every condition</h2>
+          <p class="section-sub">Compact enough to fit inside a single 22-character table cell without ellipsis.</p>
+        </div>
+        <div class="controls-bar" id="filter-bar">
+          <div class="pill-group" role="group" aria-label="Filter risk tiers">
+            <button type="button" class="pill-btn active" data-tier="all">All tiers</button>
+            <button type="button" class="pill-btn" data-tier="low">Low / Sub-threshold</button>
+            <button type="button" class="pill-btn" data-tier="mod-high">Moderate / High</button>
+            <button type="button" class="pill-btn" data-tier="severe-stop">Severe / No Travel</button>
+            <button type="button" class="pill-btn" data-tier="unknown">Unknown</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="taxonomy-table">
+          <thead>
+            <tr>
+              <th>Tier / Risk Level</th>
+              <th>Trigger Condition</th>
+              <th>Current UI</th>
+              <th>Recommended Short Copy (Option A)</th>
+              <th>Driver / Dispatch Guidance (Option C)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-tier="low">
+              <td><span class="badge tone-low"><span class="badge-dot"></span>Low · Dry</span></td>
+              <td class="mono">wind &lt; 15, precip = 0, T &gt; 32°F</td>
+              <td class="mono">—</td>
+              <td><span class="reason-quiet-low">Clear · normal</span></td>
+              <td class="reason-quiet-low">Normal highway run</td>
+            </tr>
+            <tr data-tier="low">
+              <td><span class="badge tone-low"><span class="badge-dot"></span>Low · Sub-freezing dry</span></td>
+              <td class="mono">precip = 0, temp &le; 32°F</td>
+              <td class="mono">—</td>
+              <td><span class="reason-quiet-low">Dry · freezing (28°F)</span></td>
+              <td class="reason-quiet-ice">Watch bridges (&le;32°F)</td>
+            </tr>
+            <tr data-tier="low">
+              <td><span class="badge tone-low"><span class="badge-dot"></span>Low · Light snow</span></td>
+              <td class="mono">snow 0.01–0.49 in/hr</td>
+              <td class="mono">—</td>
+              <td><span class="reason-quiet-ice">Light snow 0.22 in/hr</span></td>
+              <td class="reason-quiet-ice">Light snow · slick spots</td>
+            </tr>
+            <tr data-tier="low">
+              <td><span class="badge tone-low"><span class="badge-dot"></span>Low · Light rain</span></td>
+              <td class="mono">rain 0.01–0.09 in/hr (T &gt; 32°F)</td>
+              <td class="mono">—</td>
+              <td><span class="reason-quiet-low">Light rain 0.05 in/hr</span></td>
+              <td class="reason-quiet-low">Wet pavement</td>
+            </tr>
+            <tr data-tier="low">
+              <td><span class="badge tone-low"><span class="badge-dot"></span>Low · Freezing mist</span></td>
+              <td class="mono">rain &gt; 0 and temp &le; 32°F</td>
+              <td class="mono">—</td>
+              <td><span class="reason-quiet-ice">Freezing rain risk</span></td>
+              <td class="reason-quiet-ice">Black ice alert (&le;32°F)</td>
+            </tr>
+            <tr data-tier="low">
+              <td><span class="badge tone-low"><span class="badge-dot"></span>Low · Breezy</span></td>
+              <td class="mono">wind 15–24 mph</td>
+              <td class="mono">—</td>
+              <td><span class="reason-quiet-low">Breezy 19 mph WNW</span></td>
+              <td class="reason-quiet-low">Minor crosswind</td>
+            </tr>
+            <tr data-tier="mod-high">
+              <td><span class="badge tone-mod"><span class="badge-dot"></span>Moderate · Wind</span></td>
+              <td class="mono">wind 25–34 mph</td>
+              <td class="mono">Wind 29 mph (Moderate)</td>
+              <td><span class="reason-quiet-mod">Crosswind 29 mph WNW</span></td>
+              <td class="reason-quiet-mod">Moderate crosswind</td>
+            </tr>
+            <tr data-tier="mod-high">
+              <td><span class="badge tone-mod"><span class="badge-dot"></span>Moderate · Rain / Snow</span></td>
+              <td class="mono">rain 0.10–0.24 or snow 0.50–0.99</td>
+              <td class="mono">Snow 0.58 in/hr (Mod...</td>
+              <td><span class="reason-quiet-mod">Snow 0.58 in/hr</span></td>
+              <td class="reason-quiet-mod">Steady snow · reduce speed</td>
+            </tr>
+            <tr data-tier="mod-high">
+              <td><span class="badge tone-high"><span class="badge-dot"></span>High · Wind / Precip</span></td>
+              <td class="mono">wind 35–44, rain 0.25–0.49, snow 1.0–1.99</td>
+              <td class="mono">Snow 1.35 in/hr (High)</td>
+              <td><span class="reason-quiet-high">Heavy snow 1.35 in/hr</span></td>
+              <td class="reason-quiet-high">Low visibility · slow down</td>
+            </tr>
+            <tr data-tier="severe-stop">
+              <td><span class="badge tone-severe"><span class="badge-dot"></span>Severe · Load Rule (&gt;40k)</span></td>
+              <td class="mono">wind 35–44 mph + payload &gt; 40,000 lb</td>
+              <td class="mono">Wind 39 mph + load ...</td>
+              <td><span class="reason-quiet-severe">39 mph wind + heavy load</span></td>
+              <td class="reason-quiet-severe">Rollover risk (&gt;40k lb)</td>
+            </tr>
+            <tr data-tier="severe-stop">
+              <td><span class="badge tone-severe"><span class="badge-dot"></span>Severe · Storm</span></td>
+              <td class="mono">wind 45–54, rain 0.50–1.0, snow 2.0–3.0</td>
+              <td class="mono">Snow 2.24 in/hr (Seve...</td>
+              <td><span class="reason-quiet-severe">Whiteout snow 2.24 in/hr</span></td>
+              <td class="reason-quiet-severe">Severe hazard · seek shelter</td>
+            </tr>
+            <tr data-tier="severe-stop">
+              <td><span class="badge tone-notravel"><span class="badge-dot"></span>No Travel · Extreme / Load</span></td>
+              <td class="mono">wind &ge; 55, rain &gt; 1.0, snow &gt; 3.0, or 45+ &amp; &gt;30k</td>
+              <td class="mono">Wind 48 mph + load ...</td>
+              <td><span class="reason-quiet-stop">Unsafe · 48 mph + 42k load</span></td>
+              <td class="reason-quiet-stop">Do not travel · delay departure</td>
+            </tr>
+            <tr data-tier="mod-high">
+              <td><span class="badge tone-high"><span class="badge-dot"></span>Compound Hazard</span></td>
+              <td class="mono">multiple reasons &gt; Low</td>
+              <td class="mono">Snow 1.2 · Wind 36 ...</td>
+              <td><span class="reason-quiet-high">Snow 1.2 in/hr + 36 mph</span></td>
+              <td class="reason-quiet-high">Combine top 2 factors cleanly</td>
+            </tr>
+            <tr data-tier="unknown">
+              <td><span class="badge tone-unknown"><span class="badge-dot"></span>Unknown</span></td>
+              <td class="mono">missing forecast / &gt;14d live horizon</td>
+              <td><span class="badge tone-unknown">Unavailable</span></td>
+              <td><span class="badge tone-unknown">Forecast unavailable</span></td>
+              <td class="reason-quiet-low">Unverified · check NWS before dispatch</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 3: Interactive Comparison Preview -->
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">3. Live UI preview: compare 4 ways to render <code>Risk reason</code></h2>
+          <p class="section-sub">Switch both the route (<strong>R1 Recommended</strong> vs <strong>R3 Fastest</strong>) and the display style below.</p>
+        </div>
+        <div class="controls-bar">
+          <div class="pill-group" id="route-toggle" role="group" aria-label="Select route sample">
+            <button type="button" class="pill-btn active" data-route="r1">R1 (Mostly Low/Snow)</button>
+            <button type="button" class="pill-btn" data-route="r3">R3 (Escalates to Severe)</button>
+          </div>
+          <div class="pill-group" id="style-toggle" role="group" aria-label="Select display style">
+            <button type="button" class="pill-btn" data-style="current">Current (—)</button>
+            <button type="button" class="pill-btn active" data-style="optA">Option A · Quiet Context</button>
+            <button type="button" class="pill-btn" data-style="optB">Option B · Compact Pills</button>
+            <button type="button" class="pill-btn" data-style="optC">Option C · Driver Cues</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="preview-shell">
+        <div class="cp-card">
+          <div class="cp-card-head">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="route-pill" id="pv-route-pill" style="background:#1d5fd1;">R1</span>
+              <strong style="font-size:14px;">Route Checkpoints</strong>
+              <span id="pv-style-caption" style="font-size:11.5px;color:#475569;"></span>
+            </div>
+            <span style="font-size:11px;color:#64748b;" id="pv-meta">Trenton, NJ &rarr; Buffalo, NY · 25 mi</span>
+          </div>
+          <div class="table-wrap">
+            <table class="cp-table">
+              <thead>
+                <tr>
+                  <th style="width:36px;">#</th>
+                  <th>Checkpoint (&approx; 25 mi)</th>
+                  <th>ETA (ET)</th>
+                  <th>Weather at truck ETA</th>
+                  <th>Risk reason</th>
+                </tr>
+              </thead>
+              <tbody id="pv-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      <strong>Ready whenever you want to apply it:</strong> Every checkpoint payload already includes <code>temp_f</code>, <code>snow_in_hr</code>, <code>rain_in_hr</code>, <code>wind_mph</code>, <code>wind_dir</code>, <code>risk_level</code>, <code>load_override_applied</code>, and <code>reasons</code> — so <strong>Option A (Recommended)</strong> can be implemented cleanly in <code>CheckpointDetailPanel.tsx</code> (or both backend + frontend) with zero API breaking changes.
+    </div>
+  </div>
+
+  <script>
+    const ROUTE_DATA = {
+      r1: {
+        code: "R1",
+        color: "#1d5fd1",
+        rows: [
+          { idx: 1, label: "Trenton, NJ (Start)", eta: "Dec 8 · 06:00", wx: "33°F", level: "low", node: "#1d5fd1", kind: "start",
+            current: "—", optA: "Clear · normal", optB: ["Low · Clear", "tone-low"], optC: "Normal highway run" },
+          { idx: 2, label: "US-202 / Doylestown (MP 25)", eta: "06:27", wx: "33°F Snow", level: "low", node: "#1d5fd1", kind: "middle",
+            current: "—", optA: "Flurries 0.08 in/hr", optB: ["Light snow", "tone-low"], optC: "Wet roads · watch glare" },
+          { idx: 3, label: "US-202 / Doylestown (MP 50)", eta: "06:55", wx: "32°F Snow", level: "low", node: "#1d5fd1", kind: "middle",
+            current: "—", optA: "Light snow 0.14 in/hr", optB: ["Light snow ≤32°F", "tone-low"], optC: "Slick bridges (≤32°F)" },
+          { idx: 4, label: "I-78 / Allentown", eta: "07:22", wx: "31°F Snow", level: "low", node: "#1d5fd1", kind: "middle",
+            current: "—", optA: "Light snow 0.21 in/hr", optB: ["Light snow ≤32°F", "tone-low"], optC: "Light snow · leave gap" },
+          { idx: 5, label: "I-81 / Pottsville (MP 100)", eta: "07:50", wx: "31°F Snow", level: "low", node: "#1d5fd1", kind: "middle",
+            current: "—", optA: "Light snow 0.24 in/hr", optB: ["Light snow ≤32°F", "tone-low"], optC: "Light snow · slick spots" },
+          { idx: 6, label: "US-15 / Williamsport (MP 150)", eta: "08:45", wx: "30°F Snow", level: "low", node: "#1d5fd1", kind: "middle",
+            current: "—", optA: "Light snow 0.31 in/hr", optB: ["Light snow ≤32°F", "tone-low"], optC: "Allow extra stopping room" },
+          { idx: 7, label: "PA-120 / Emporium (MP 200)", eta: "09:39", wx: "28°F Snow", level: "low", node: "#1d5fd1", kind: "middle",
+            current: "—", optA: "Light snow 0.36 in/hr", optB: ["Light snow ≤32°F", "tone-low"], optC: "Packed snow on grades" },
+          { idx: 8, label: "Buffalo, NY (Destination)", eta: "13:10", wx: "20°F Snow", level: "moderate", node: "#3b6ef6", kind: "end",
+            current: "Wind 29 mph (Moderate)", optA: "Crosswind 29 mph", optB: ["Mod · Wind 29", "tone-mod"], optC: "Moderate crosswind" },
+        ],
+      },
+      r3: {
+        code: "R3",
+        color: "#7e22ce",
+        rows: [
+          { idx: 1, label: "Trenton, NJ (Start)", eta: "Dec 8 · 06:00", wx: "33°F", level: "low", node: "#7e22ce", kind: "start",
+            current: "—", optA: "Clear · normal", optB: ["Low · Clear", "tone-low"], optC: "Normal highway run" },
+          { idx: 2, label: "I-95 / Newark (MP 25)", eta: "06:24", wx: "32°F", level: "low", node: "#7e22ce", kind: "middle",
+            current: "—", optA: "Dry · freezing (32°F)", optB: ["Low · ≤32°F", "tone-low"], optC: "Watch bridges (≤32°F)" },
+          { idx: 3, label: "I-87 / Albany (MP 150)", eta: "07:59", wx: "25°F Snow", level: "low", node: "#7e22ce", kind: "middle",
+            current: "—", optA: "Light snow 0.28 in/hr", optB: ["Light snow ≤32°F", "tone-low"], optC: "Light snow · slick spots" },
+          { idx: 4, label: "I-90 / Utica (MP 225)", eta: "09:34", wx: "20°F Snow", level: "moderate", node: "#3b6ef6", kind: "middle",
+            current: "Snow 0.58 in/hr (Moderate)", optA: "Snow 0.58 in/hr", optB: ["Mod · Snow 0.58", "tone-mod"], optC: "Steady snow · slow down" },
+          { idx: 5, label: "I-90 / Syracuse (MP 275)", eta: "10:21", wx: "19°F Snow", level: "severe", node: "#c93b3b", kind: "middle",
+            current: "Snow 2.15 in/hr (Severe)", optA: "Snow 2.15 in/hr + 38 mph", optB: ["Severe · Snow/Load", "tone-severe"], optC: "Whiteout + rollover risk" },
+          { idx: 6, label: "I-90 / Rochester (MP 350)", eta: "11:32", wx: "18°F Snow", level: "high", node: "#9333ea", kind: "middle",
+            current: "Snow 1.40 in/hr (High)", optA: "Heavy snow 1.40 in/hr", optB: ["High · Snow 1.4", "tone-high"], optC: "Low visibility · reduce speed" },
+          { idx: 7, label: "I-90 / Batavia (MP 375)", eta: "12:01", wx: "19°F Wind", level: "notravel", node: "#475569", kind: "middle",
+            current: "Wind 48 mph + load 42,000 lb...", optA: "48 mph wind + 42k load", optB: ["No Travel · Load", "tone-notravel"], optC: "Do not travel · delay/park" },
+          { idx: 8, label: "Buffalo, NY (Destination)", eta: "12:32", wx: "20°F Unknown", level: "unknown", node: "#94a3b8", kind: "end",
+            current: "Unavailable", optA: "Forecast unavailable", optB: ["Unavailable", "tone-unknown"], optC: "Unverified · check NWS" },
+        ],
+      },
+    };
+
+    let activeRoute = "r1";
+    let activeStyle = "optA";
+
+    function renderPreview() {
+      const route = ROUTE_DATA[activeRoute];
+      const pill = document.getElementById("pv-route-pill");
+      pill.textContent = route.code;
+      pill.style.background = route.color;
+
+      const captions = {
+        current: "Current behavior: Low rows collapse to \"—\"",
+        optA: "Option A (Recommended): Quiet contextual text keeps hazards visually loud",
+        optB: "Option B: Compact pill badges on every row",
+        optC: "Option C: Short operational guidance for drivers/dispatchers",
+      };
+      document.getElementById("pv-style-caption").textContent = captions[activeStyle];
+
+      const tbody = document.getElementById("pv-tbody");
+      tbody.innerHTML = "";
+      for (const row of route.rows) {
+        const tr = document.createElement("tr");
+
+        let reasonHtml = "";
+        if (activeStyle === "current") {
+          const cls = row.level === "severe" ? "reason-quiet-severe" : row.level === "high" ? "reason-quiet-high" : row.level === "moderate" ? "reason-quiet-mod" : "reason-quiet-low";
+          reasonHtml = `<span class="${cls}">${row.current}</span>`;
+        } else if (activeStyle === "optA") {
+          const isIce = row.optA.includes("snow") || row.optA.includes("Snow") || row.optA.includes("Freezing") || row.optA.includes("Flurries");
+          const cls =
+            row.level === "notravel" ? "reason-quiet-stop"
+            : row.level === "severe" ? "reason-quiet-severe"
+            : row.level === "high" ? "reason-quiet-high"
+            : row.level === "moderate" ? "reason-quiet-mod"
+            : row.level === "unknown" ? "reason-quiet-low"
+            : isIce ? "reason-quiet-ice" : "reason-quiet-low";
+          reasonHtml = `<span class="${cls}">${row.optA}</span>`;
+        } else if (activeStyle === "optB") {
+          reasonHtml = `<span class="badge ${row.optB[1]}">${row.optB[0]}</span>`;
+        } else {
+          const cls =
+            row.level === "notravel" ? "reason-quiet-stop"
+            : row.level === "severe" ? "reason-quiet-severe"
+            : row.level === "high" ? "reason-quiet-high"
+            : row.level === "moderate" ? "reason-quiet-mod"
+            : row.optC.includes("32°F") || row.optC.includes("Slick") || row.optC.includes("snow") ? "reason-quiet-ice" : "reason-quiet-low";
+          reasonHtml = `<span class="${cls}">${row.optC}</span>`;
+        }
+
+        const nodeHtml =
+          row.kind === "start"
+            ? `<svg viewBox="0 0 16 18" width="14" height="16"><path d="M8 1C4.69 1 2 3.69 2 7c0 4.25 5.15 8.95 5.65 9.38a.55.55 0 0 0 .7 0C8.85 15.95 14 11.25 14 7c0-3.31-2.69-6-6-6Z" fill="#1d5fd1"/><circle cx="8" cy="7" r="2.3" fill="#fff"/></svg>`
+            : row.kind === "end"
+              ? `<span style="background:#fff;border-radius:999px;padding:1px;font-size:11px;">&#9873;</span>`
+              : `<span class="step-dot" style="--node-color:${row.node};"></span>`;
+
+        tr.innerHTML = `
+          <td style="text-align:center;color:#64748b;font-variant-numeric:tabular-nums;">${row.idx}</td>
+          <td class="step-td" style="--rail-color:${route.color};">
+            <div class="step-cell">
+              <span class="step-rail ${row.kind}"></span>
+              <span class="step-node">${nodeHtml}</span>
+              <span style="font-weight:${row.kind === "start" ? 600 : 500};color:#0f172a;">${row.label}</span>
+            </div>
+          </td>
+          <td style="font-variant-numeric:tabular-nums;font-weight:${row.kind === "start" || row.kind === "end" ? 600 : 400};">${row.eta}</td>
+          <td style="font-variant-numeric:tabular-nums;">${row.wx}</td>
+          <td>${reasonHtml}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    document.querySelectorAll("#filter-bar .pill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#filter-bar .pill-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tier = btn.dataset.tier;
+        document.querySelectorAll("#taxonomy-table tbody tr").forEach((tr) => {
+          tr.style.display = tier === "all" || tr.dataset.tier === tier ? "" : "none";
+        });
+      });
+    });
+
+    document.querySelectorAll("#route-toggle .pill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#route-toggle .pill-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeRoute = btn.dataset.route;
+        renderPreview();
+      });
+    });
+
+    document.querySelectorAll("#style-toggle .pill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#style-toggle .pill-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeStyle = btn.dataset.style;
+        renderPreview();
+      });
+    });
+
+    renderPreview();
+  </script>
+</body>
+</html>

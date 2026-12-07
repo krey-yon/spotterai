@@ -67,6 +67,13 @@ CACHES = {
     }
 }
 
+CACHE_URL = os.getenv("CACHE_URL", "").strip()
+if CACHE_URL:
+    CACHES["default"].update(
+        BACKEND="django.core.cache.backends.redis.RedisCache",
+        LOCATION=CACHE_URL,
+    )
+
 CORS_ALLOWED_ORIGINS = _split_csv(
     os.getenv("CORS_ALLOWED_ORIGINS", ""),
     [
