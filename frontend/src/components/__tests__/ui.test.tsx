@@ -269,7 +269,7 @@ describe("Route Weather UI components", () => {
 
   it("renders 2D corridor fallback cleanly when WebGL is unavailable", () => {
     const onSelectRoute = vi.fn();
-    render(
+    const { container } = render(
       <RouteMap
         routes={MOCK_ROUTES}
         selectedRouteId="r1"
@@ -295,6 +295,10 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/2D corridor view/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Route Weather \(Next 48h\)/i })).toBeInTheDocument();
     expect(screen.getByText(/Scores @ truck ETA/i)).toBeInTheDocument();
+    expect(container.querySelector('[data-marker="origin-dot"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-marker="destination-pin"]')).toBeInTheDocument();
+    expect(container.querySelector(".rw-svg-origin-pulse")).toBeInTheDocument();
+    expect(container.querySelector(".rw-svg-route-flow")).toBeInTheDocument();
     // Clicking R3 route pill inside SVG selects R3
     fireEvent.click(screen.getByText("R3"));
     expect(onSelectRoute).toHaveBeenCalledWith("r3");
@@ -354,8 +358,8 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/Max 200,000 lb/i)).toBeInTheDocument();
   });
 
-  it("shows Outdated banner and dual-clock legend without removed forecast step buttons", () => {
-    render(
+  it("shows Outdated banner and dual-clock legend without removed forecast step buttons or parentheses", () => {
+    const { container } = render(
       <div>
         <RouteComparisonTable
           routes={MOCK_ROUTES}
@@ -387,14 +391,19 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/Outdated — inputs changed/i)).toBeInTheDocument();
     expect(screen.getByText(/Route lines · risk at truck ETA/i)).toBeInTheDocument();
     expect(screen.getByText(/Map overlay · forecast/i)).toBeInTheDocument();
+    expect(screen.getByText("Forecast map")).toBeInTheDocument();
+
+    const legendGrid = container.querySelector(".map-legend-grid");
+    expect(legendGrid).not.toBeNull();
+    expect(legendGrid?.textContent).not.toMatch(/[()]/);
 
     expect(screen.queryByRole("button", { name: /Step forecast forward 1 hour/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Step forecast backward 1 hour/i })).not.toBeInTheDocument();
 
     const legendBtn = screen.getByRole("button", { name: /Route Weather \(Next 48h\)/i });
-    expect(screen.getByText(/minimal weather impact/i)).toBeInTheDocument();
+    expect(screen.getByText(/· minimal weather impact/i)).toBeInTheDocument();
     fireEvent.click(legendBtn);
-    expect(screen.queryByText(/minimal weather impact/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/· minimal weather impact/i)).not.toBeInTheDocument();
   });
 
   describe("LocationCombobox strict verified selection", () => {

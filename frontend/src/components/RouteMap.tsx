@@ -17,6 +17,23 @@ const OVERLAY_LEGEND = [
 const VOYAGER_STYLE =
   "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
 
+const FLOW_DASH_SEQUENCE: number[][] = [
+  [0, 4, 3],
+  [0.5, 4, 2.5],
+  [1, 4, 2],
+  [1.5, 4, 1.5],
+  [2, 4, 1],
+  [2.5, 4, 0.5],
+  [3, 4, 0],
+  [0, 0.5, 3, 3.5],
+  [0, 1, 3, 3],
+  [0, 1.5, 3, 2.5],
+  [0, 2, 3, 2],
+  [0, 2.5, 3, 1.5],
+  [0, 3, 3, 1],
+  [0, 3.5, 3, 0.5],
+];
+
 export function isWebGLAvailable(): boolean {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return false;
@@ -303,6 +320,24 @@ export function RouteMap({
           },
         });
 
+        map.addSource("selected-route-src", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+
+        map.addLayer({
+          id: "selected-route-glow",
+          type: "line",
+          source: "selected-route-src",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#1D5FD1",
+            "line-width": 15,
+            "line-blur": 7,
+            "line-opacity": 0.36,
+          },
+        });
+
         for (let i = 0; i < 3; i++) {
           const srcId = `route-src-${i}`;
           const casingId = `route-casing-${i}`;
@@ -352,6 +387,18 @@ export function RouteMap({
             map.getCanvas().style.cursor = "";
           });
         }
+
+        map.addLayer({
+          id: "selected-route-flow",
+          type: "line",
+          source: "selected-route-src",
+          layout: { "line-cap": "butt", "line-join": "round" },
+          paint: {
+            "line-color": "rgba(255, 255, 255, 0.76)",
+            "line-width": 2.2,
+            "line-dasharray": FLOW_DASH_SEQUENCE[0],
+          },
+        });
 
         map.addSource("checkpoints-src", {
           type: "geojson",
@@ -491,6 +538,7 @@ export function RouteMap({
       markersRef.current = [];
 
       const badgeFractions = [0.54, 0.44, 0.5];
+      let selectedLayerIndex = -1;
 
       for (let i = 0; i < 3; i++) {
         const route = routes[i];
@@ -505,10 +553,13 @@ export function RouteMap({
 
         src.setData(route.segments_geojson);
         const isSelected = route.id === selectedRoute?.id;
-        map.setPaintProperty(`route-casing-${i}`, "line-width", isSelected ? 9.5 : 7.0);
-        map.setPaintProperty(`route-casing-${i}`, "line-opacity", isSelected ? 0.96 : 0.85);
-        map.setPaintProperty(`route-line-${i}`, "line-width", isSelected ? 5.5 : 4.0);
-        map.setPaintProperty(`route-line-${i}`, "line-opacity", isSelected ? 1.0 : 0.88);
+        if (isSelected) {
+          selectedLayerIndex = i;
+        }
+        map.setPaintProperty(`route-casing-${i}`, "line-width", isSelected ? 10.0 : 6.5);
+        map.setPaintProperty(`route-casing-${i}`, "line-opacity", isSelected ? 0.98 : 0.8);
+        map.setPaintProperty(`route-line-${i}`, "line-width", isSelected ? 6.0 : 3.8);
+        map.setPaintProperty(`route-line-${i}`, "line-opacity", isSelected ? 1.0 : 0.68);
 
         const coords = route.geometry.coordinates;
         if (coords.length > 0) {
@@ -526,9 +577,13 @@ export function RouteMap({
             padding:2px 8px;
             border-radius:6px;
             border:2px solid #ffffff;
-            box-shadow:0 2px 6px rgba(15,23,42,0.28);
+            box-shadow:${
+              isSelected
+                ? "0 0 0 4px rgba(29,95,209,0.22), 0 3px 10px rgba(15,23,42,0.32)"
+                : "0 2px 6px rgba(15,23,42,0.28)"
+            };
             cursor:pointer;
-            transform:${isSelected ? "scale(1.06)" : "scale(0.98)"};
+            transform:${isSelected ? "scale(1.06)" : "scale(0.96)"};
           `;
           badgeEl.onclick = () => callbacksRef.current.onSelectRoute(route.id);
           const marker = new maplibregl.Marker({ element: badgeEl })
@@ -536,6 +591,44 @@ export function RouteMap({
             .addTo(map);
           markersRef.current.push(marker);
         }
+      }
+
+      const selectedRouteSrc = map.getSource("selected-route-src") as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      if (selectedRouteSrc) {
+        selectedRouteSrc.setData(
+          selectedRoute
+            ? {
+                type: "FeatureCollection",
+                features: [
+                  {
+                    type: "Feature",
+                    properties: {},
+                    geometry: selectedRoute.geometry,
+                  },
+                ],
+              }
+            : { type: "FeatureCollection", features: [] },
+        );
+      }
+
+      if (map.getLayer("selected-route-glow")) {
+        map.setPaintProperty(
+          "selected-route-glow",
+          "line-color",
+          selectedRoute?.badge_color ?? "#1D5FD1",
+        );
+      }
+
+      if (
+        selectedLayerIndex >= 0 &&
+        map.getLayer("selected-route-flow") &&
+        map.getLayer(`route-casing-${selectedLayerIndex}`) &&
+        map.getLayer(`route-line-${selectedLayerIndex}`)
+      ) {
+        map.moveLayer(`route-casing-${selectedLayerIndex}`, "selected-route-flow");
+        map.moveLayer(`route-line-${selectedLayerIndex}`, "selected-route-flow");
       }
 
       const cpSrc = map.getSource("checkpoints-src") as
@@ -551,7 +644,11 @@ export function RouteMap({
         const endCoord =
           refRoute.geometry.coordinates[refRoute.geometry.coordinates.length - 1];
 
-        const makeEndpoint = (title: string, coord: [number, number]) => {
+        const makeEndpoint = (
+          title: string,
+          coord: [number, number],
+          kind: "origin" | "destination",
+        ) => {
           const wrap = document.createElement("div");
           wrap.style.cssText =
             "display:flex;flex-direction:column;align-items:center;pointer-events:none;";
@@ -559,11 +656,35 @@ export function RouteMap({
           pill.textContent = title;
           pill.style.cssText =
             "background:#1E293B;color:#FFFFFF;font-size:12px;font-weight:600;padding:4px 10px;border-radius:7px;box-shadow:0 3px 10px rgba(15,23,42,0.28);white-space:nowrap;margin-bottom:4px;";
-          const dot = document.createElement("div");
-          dot.style.cssText =
-            "width:14px;height:14px;border-radius:999px;background:#1D5FD1;border:3px solid #FFFFFF;box-shadow:0 1px 5px rgba(15,23,42,0.35);";
           wrap.appendChild(pill);
-          wrap.appendChild(dot);
+
+          if (kind === "origin") {
+            const dotWrap = document.createElement("div");
+            dotWrap.className = "rw-origin-dot-wrap";
+            dotWrap.dataset.marker = "origin-dot";
+
+            const pulse = document.createElement("div");
+            pulse.className = "rw-origin-pulse";
+
+            const dot = document.createElement("div");
+            dot.style.cssText =
+              "position:relative;width:14px;height:14px;border-radius:999px;background:#1D5FD1;border:3px solid #FFFFFF;box-shadow:0 1px 5px rgba(15,23,42,0.35);";
+
+            dotWrap.appendChild(pulse);
+            dotWrap.appendChild(dot);
+            wrap.appendChild(dotWrap);
+          } else {
+            const pin = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            pin.setAttribute("viewBox", "0 0 24 28");
+            pin.setAttribute("width", "24");
+            pin.setAttribute("height", "28");
+            pin.setAttribute("aria-hidden", "true");
+            pin.setAttribute("class", "rw-dest-pin");
+            pin.dataset.marker = "destination-pin";
+            pin.innerHTML =
+              '<path d="M12 1.5C6.48 1.5 2 5.98 2 11.5c0 7.12 8.72 14.3 9.72 15.1.16.13.4.13.56 0C13.28 25.8 22 18.62 22 11.5 22 5.98 17.52 1.5 12 1.5Z" fill="#1D5FD1" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="11.2" r="3.6" fill="#FFFFFF"/>';
+            wrap.appendChild(pin);
+          }
 
           const marker = new maplibregl.Marker({ element: wrap, anchor: "bottom" })
             .setLngLat(coord)
@@ -571,13 +692,46 @@ export function RouteMap({
           markersRef.current.push(marker);
         };
 
-        makeEndpoint(originName, startCoord);
-        makeEndpoint(destinationName, endCoord);
+        makeEndpoint(originName, startCoord, "origin");
+        makeEndpoint(destinationName, endCoord, "destination");
       }
     } catch {
       // Ignore transient map teardown state
     }
   }, [routes, selectedRoute, originName, destinationName, mapReady, webglFallback]);
+
+  // Animate subtle directional flow along the selected route
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || webglFallback || !selectedRoute) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+
+    let step = 0;
+    let lastTick = 0;
+    let rafId = 0;
+
+    const animateFlow = (ts: number) => {
+      if (ts - lastTick >= 55) {
+        lastTick = ts;
+        step = (step + 1) % FLOW_DASH_SEQUENCE.length;
+        try {
+          if (map.getLayer("selected-route-flow")) {
+            map.setPaintProperty(
+              "selected-route-flow",
+              "line-dasharray",
+              FLOW_DASH_SEQUENCE[step],
+            );
+          }
+        } catch {
+          // Ignore transient map teardown state
+        }
+      }
+      rafId = window.requestAnimationFrame(animateFlow);
+    };
+
+    rafId = window.requestAnimationFrame(animateFlow);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [mapReady, webglFallback, selectedRoute?.id]);
 
   // Fit bounds when route set changes & clear stale popups
   useEffect(() => {
@@ -742,7 +896,7 @@ export function RouteMap({
             aria-label="Route Weather (Next 48h)"
             className="map-legend-toggle"
           >
-            <span>{legendOpen ? "Forecast (map)" : "Map legend"}</span>
+            <span>{legendOpen ? "Forecast map" : "Map legend"}</span>
             {legendOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
           </button>
           {legendOpen && (
@@ -765,7 +919,7 @@ export function RouteMap({
                   {[...RISK_LEGEND_ITEMS].reverse().filter((item) => showNoTravel || item.slug !== "no_travel").map((item) => (
                     <li key={item.slug}>
                       <span className="map-legend-dot" data-risk={item.slug} style={{ "--risk-color": item.color } as CSSProperties} aria-hidden="true" />
-                      <span><strong>{item.label}</strong> <span className="map-legend-description">({item.description})</span></span>
+                      <span><strong>{item.label}</strong> <span className="map-legend-description text-slate-600">· {item.description}</span></span>
                     </li>
                   ))}
                 </ul>

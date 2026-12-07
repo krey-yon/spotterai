@@ -192,12 +192,31 @@ export function FallbackCorridorMap({
           )
           .map((route) => {
             const isSelected = route.id === selectedRoute?.id;
+            const fullPts = isSelected
+              ? route.geometry.coordinates
+                  .map((c) => {
+                    const p = projector.toXY(c[0], c[1]);
+                    return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+                  })
+                  .join(" ")
+              : "";
             return (
               <g
                 key={route.id}
                 className="cursor-pointer"
                 onClick={() => onSelectRoute(route.id)}
               >
+                {isSelected && fullPts && (
+                  <polyline
+                    points={fullPts}
+                    fill="none"
+                    stroke={route.badge_color}
+                    strokeWidth={14}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeOpacity={0.22}
+                  />
+                )}
                 {route.segments_geojson.features.map((feat, fIdx) => {
                   const pts = feat.geometry.coordinates
                     .map((c) => {
@@ -212,23 +231,36 @@ export function FallbackCorridorMap({
                         points={pts}
                         fill="none"
                         stroke="#FFFFFF"
-                        strokeWidth={isSelected ? 9.5 : 7}
+                        strokeWidth={isSelected ? 10 : 6.5}
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        strokeOpacity={isSelected ? 0.96 : 0.85}
+                        strokeOpacity={isSelected ? 0.98 : 0.8}
                       />
                       <polyline
                         points={pts}
                         fill="none"
                         stroke={feat.properties.color || "#3B6EF6"}
-                        strokeWidth={isSelected ? 5.5 : 3.8}
+                        strokeWidth={isSelected ? 6 : 3.6}
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        strokeOpacity={isSelected ? 1 : 0.85}
+                        strokeOpacity={isSelected ? 1 : 0.68}
                       />
                     </g>
                   );
                 })}
+                {isSelected && fullPts && (
+                  <polyline
+                    points={fullPts}
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth={2}
+                    strokeLinecap="butt"
+                    strokeLinejoin="round"
+                    strokeOpacity={0.75}
+                    strokeDasharray="6 14"
+                    className="rw-svg-route-flow"
+                  />
+                )}
               </g>
             );
           })}
@@ -300,7 +332,8 @@ export function FallbackCorridorMap({
 
         {/* Origin & Destination endpoint pills */}
         {startXY && (
-          <g transform={`translate(${startXY.x}, ${startXY.y})`}>
+          <g transform={`translate(${startXY.x}, ${startXY.y})`} data-marker="origin-dot">
+            <circle r={10} fill="rgba(29, 95, 209, 0.35)" className="rw-svg-origin-pulse" />
             <circle r={7} fill="#1D5FD1" stroke="#FFFFFF" strokeWidth={2.5} />
             <g transform="translate(0, -18)">
               <rect
@@ -327,8 +360,17 @@ export function FallbackCorridorMap({
 
         {endXY && (
           <g transform={`translate(${endXY.x}, ${endXY.y})`}>
-            <circle r={7} fill="#1D5FD1" stroke="#FFFFFF" strokeWidth={2.5} />
-            <g transform="translate(0, -18)">
+            <g transform="translate(-12, -27)" data-marker="destination-pin">
+              <path
+                d="M12 1.5C6.48 1.5 2 5.98 2 11.5c0 7.12 8.72 14.3 9.72 15.1.16.13.4.13.56 0C13.28 25.8 22 18.62 22 11.5 22 5.98 17.52 1.5 12 1.5Z"
+                fill="#1D5FD1"
+                stroke="#FFFFFF"
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+              <circle cx={12} cy={11.2} r={3.6} fill="#FFFFFF" />
+            </g>
+            <g transform="translate(0, -34)">
               <rect
                 x={-Math.max(54, destinationName.length * 4.1)}
                 y={-18}
