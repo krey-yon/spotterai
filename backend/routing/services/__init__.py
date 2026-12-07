@@ -1,5 +1,5 @@
 from .demo import analyze_demo_routes
-from .directions import DirectionsError, fetch_three_routes
+from .directions import DirectionsError, NoRouteError, fetch_three_routes
 from .geocoding import GeocodingError, geocode_query, resolve_location
 from .weather import (
     WeatherError,
@@ -12,6 +12,7 @@ from .weather import (
 __all__ = [
     "DirectionsError",
     "GeocodingError",
+    "NoRouteError",
     "WeatherError",
     "analyze_demo_routes",
     "build_heatmap_frames",

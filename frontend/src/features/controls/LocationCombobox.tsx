@@ -341,6 +341,7 @@ export function LocationCombobox({
           aria-describedby={error ? `${id}-error` : undefined}
           value={text}
           placeholder={placeholder}
+          maxLength={160}
           autoComplete="off"
           onFocus={() => setIsOpen(true)}
           onClick={() => {

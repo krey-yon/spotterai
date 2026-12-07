@@ -61,6 +61,22 @@ function isGeocodeResult(item: unknown): item is GeocodeResult {
   );
 }
 
+function isValidRouteOption(route: unknown): boolean {
+  if (!isObjectRecord(route)) return false;
+  return (
+    typeof route.id === "string" &&
+    typeof route.code === "string" &&
+    typeof route.distance_miles === "number" &&
+    Number.isFinite(route.distance_miles) &&
+    typeof route.duration_seconds === "number" &&
+    Number.isFinite(route.duration_seconds) &&
+    isObjectRecord(route.summary) &&
+    isObjectRecord(route.geometry) &&
+    Array.isArray(route.geometry.coordinates) &&
+    Array.isArray(route.checkpoints)
+  );
+}
+
 function assertAnalyzeRoutesResponse(
   body: unknown,
   status: number,
@@ -68,10 +84,17 @@ function assertAnalyzeRoutesResponse(
   if (
     !isObjectRecord(body) ||
     !Array.isArray(body.routes) ||
+    body.routes.length === 0 ||
+    !body.routes.every(isValidRouteOption) ||
     !Array.isArray(body.heatmap_frames) ||
     !isObjectRecord(body.recommendation) ||
+    typeof body.recommendation.headline !== "string" ||
     !isObjectRecord(body.origin) ||
-    !isObjectRecord(body.destination)
+    typeof body.origin.name !== "string" ||
+    !body.origin.name.trim() ||
+    !isObjectRecord(body.destination) ||
+    typeof body.destination.name !== "string" ||
+    !body.destination.name.trim()
   ) {
     throw new ApiError(
       "Received malformed route analysis response from server.",
@@ -109,7 +132,50 @@ function parseApiError(
       );
     }
   }
-  return new ApiError(fallbackMessage, status);
+  const suffix = status ? ` (HTTP ${status})` : "";
+  return new ApiError(`${fallbackMessage.replace(/\.$/, "")}${suffix}.`, status);
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const externalSignal = init.signal;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError(
+        "Request timed out waiting for routing service. Try again or switch to Demo data.",
+        504,
+        "TIMEOUT",
+      );
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
 }
 
 export async function searchLocations(
@@ -118,9 +184,10 @@ export async function searchLocations(
 ): Promise<GeocodeResult[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
-  const resp = await fetch(
+  const resp = await fetchWithTimeout(
     apiUrl(`/api/locations/?q=${encodeURIComponent(trimmed)}&page=1&page_size=6`),
     { signal },
+    12_000,
   );
   const body = await resp.json().catch(() => null);
   if (!resp.ok) {
@@ -140,12 +207,16 @@ export async function analyzeRoutes(
   payload: AnalyzeRoutesPayload,
   signal?: AbortSignal,
 ): Promise<AnalyzeRoutesResponse> {
-  const resp = await fetch(apiUrl("/api/route-analyses/"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal,
-  });
+  const resp = await fetchWithTimeout(
+    apiUrl("/api/route-analyses/"),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal,
+    },
+    45_000,
+  );
   const body = await resp.json().catch(() => null);
   if (!resp.ok) {
     throw parseApiError(body, resp.status, "Unable to calculate routes.");

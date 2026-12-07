@@ -20,6 +20,18 @@ import {
 } from "../../domain";
 import { LocationCombobox } from "./LocationCombobox";
 
+function validateDepartureYear(isoUtc: string): string | null {
+  const parsed = new Date(isoUtc);
+  if (Number.isNaN(parsed.getTime())) {
+    return "Enter a valid departure date and time.";
+  }
+  const year = parsed.getUTCFullYear();
+  if (year < 2020 || year > 2035) {
+    return "Choose a departure year between 2020 and 2035.";
+  }
+  return null;
+}
+
 const MAX_PAYLOAD_LBS = 200000;
 
 function validatePayloadInput(
@@ -154,10 +166,11 @@ export function ControlBar({
       : undefined;
 
   const effectiveMode = resolveModeForLocations(origin, destination, mode);
+  const yearDepError = validateDepartureYear(departureUtc);
   const liveDepError =
     effectiveMode === "live" ? validateLiveDepartureWindow(departureUtc) : null;
   const departureError =
-    submittedErrors.departure && liveDepError ? liveDepError : undefined;
+    (submittedErrors.departure && (yearDepError || liveDepError)) || yearDepError || undefined;
 
   const hasValidationErrors = Boolean(
     originError || destError || weightError || departureError,
@@ -221,7 +234,9 @@ export function ControlBar({
       nextErrors.destination = "Origin and destination must be different locations";
     }
 
-    if (liveDepError) {
+    if (yearDepError) {
+      nextErrors.departure = yearDepError;
+    } else if (liveDepError) {
       nextErrors.departure = liveDepError;
     }
 
@@ -267,14 +282,18 @@ export function ControlBar({
     <form
       onSubmit={handleFormSubmit}
       noValidate
-      className="border-b border-slate-200/80 bg-white"
+      className="relative z-30 border-b border-slate-200/80 bg-white"
     >
-      <div className="dashboard-shell route-form py-2.5">
+      <div
+        className={`dashboard-shell route-form py-2.5 ${
+          originError || destError || departureError || weightError ? "md:pb-6" : ""
+        }`}
+      >
         {/* Origin + Swap + Destination */}
         <div className="route-form-locations grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
           <div
             onAnimationEnd={() => setShaking((s) => ({ ...s, origin: false }))}
-            className={`min-w-0 t-shake${shaking.origin ? " is-shaking" : ""}`}
+            className={`relative min-w-0 t-shake${shaking.origin ? " is-shaking" : ""}`}
           >
             <LocationCombobox
               id="origin-input"
@@ -292,6 +311,15 @@ export function ControlBar({
                 }
               }}
             />
+            {originError && (
+              <p
+                id="origin-input-error"
+                role="alert"
+                className="mt-1 text-[11px] font-semibold leading-tight text-red-700 md:absolute md:top-full md:left-0 md:z-10 md:w-max md:max-w-[260px]"
+              >
+                {originError}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -316,7 +344,7 @@ export function ControlBar({
           </button>
           <div
             onAnimationEnd={() => setShaking((s) => ({ ...s, destination: false }))}
-            className={`min-w-0 t-shake${shaking.destination ? " is-shaking" : ""}`}
+            className={`relative min-w-0 t-shake${shaking.destination ? " is-shaking" : ""}`}
           >
             <LocationCombobox
               id="destination-input"
@@ -334,6 +362,15 @@ export function ControlBar({
                 }
               }}
             />
+            {destError && (
+              <p
+                id="destination-input-error"
+                role="alert"
+                className="mt-1 text-[11px] font-semibold leading-tight text-red-700 md:absolute md:top-full md:left-0 md:z-10 md:w-max md:max-w-[260px]"
+              >
+                {destError}
+              </p>
+            )}
           </div>
         </div>
 
@@ -359,7 +396,10 @@ export function ControlBar({
                 if (e.target.value) {
                   const iso = etLocalInputToUtcIso(e.target.value);
                   onDepartureChange(iso);
-                  if (effectiveMode !== "live" || !validateLiveDepartureWindow(iso)) {
+                  if (
+                    !validateDepartureYear(iso) &&
+                    (effectiveMode !== "live" || !validateLiveDepartureWindow(iso))
+                  ) {
                     setSubmittedErrors((prev) => ({ ...prev, departure: undefined }));
                   }
                 }
@@ -389,10 +429,19 @@ export function ControlBar({
               </span>
             </button>
           )}
+          {departureError && (
+            <p
+              id="departure-input-error"
+              role="alert"
+              className="mt-0.5 text-[11px] font-semibold leading-tight text-red-700 md:absolute md:top-full md:left-0 md:z-10 md:mt-1 md:w-max md:max-w-[280px]"
+            >
+              {departureError}
+            </p>
+          )}
         </div>
 
         {/* Payload */}
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="relative flex min-w-0 flex-col gap-1">
           <div className="flex items-center justify-between gap-1">
             <label
               htmlFor="payload-input"
@@ -432,6 +481,15 @@ export function ControlBar({
               lb
             </span>
           </div>
+          {weightError && (
+            <p
+              id="payload-error"
+              role="alert"
+              className="mt-0.5 text-[11px] font-semibold leading-tight text-red-700 md:absolute md:top-full md:left-0 md:z-10 md:mt-1 md:w-max md:max-w-[260px]"
+            >
+              {weightError}
+            </p>
+          )}
         </div>
 
         {/* Checkpoint interval segmented control */}
@@ -504,18 +562,6 @@ export function ControlBar({
         </div>
       </div>
 
-      {/* Inline validation error strip so the input row alignment never shifts */}
-      {(originError || destError || departureError || weightError) && (
-        <div
-          role="alert"
-          className="dashboard-shell flex flex-wrap items-center gap-4 pb-2 text-xs font-semibold text-red-700"
-        >
-          {originError && <span id="origin-input-error">{originError}</span>}
-          {destError && <span id="destination-input-error">{destError}</span>}
-          {departureError && <span id="departure-input-error">{departureError}</span>}
-          {weightError && <span id="payload-error">{weightError}</span>}
-        </div>
-      )}
     </form>
   );
 }

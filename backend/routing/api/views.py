@@ -12,6 +12,7 @@ from routing.domain import analyze_live_routes, haversine_miles
 from routing.services import (
     DirectionsError,
     GeocodingError,
+    NoRouteError,
     WeatherError,
     analyze_demo_routes,
     geocode_query,
@@ -80,8 +81,7 @@ def geocode_view(request: Request) -> Response:
         resp["Cache-Control"] = "public, max-age=300"
         return attach_contract_headers(resp)
 
-    fetch_limit = min(24, page * page_size + 1)
-    all_results = geocode_query(q, limit=fetch_limit)
+    all_results = geocode_query(q, limit=24)
     total_items = len(all_results)
     start = (page - 1) * page_size
     sliced = all_results[start : start + page_size]
@@ -144,9 +144,7 @@ def analyze_routes_view(request: Request) -> Response:
         if claim.status == "replay" and claim.body is not None:
             replay_resp = Response(claim.body, status=status.HTTP_200_OK)
             replay_resp["X-Idempotent-Replayed"] = "true"
-            replay_resp["Cache-Control"] = (
-                "public, max-age=3600" if mode == "demo" else "private, max-age=300"
-            )
+            replay_resp["Cache-Control"] = "no-store"
             return attach_contract_headers(replay_resp)
 
     try:
@@ -176,13 +174,23 @@ def analyze_routes_view(request: Request) -> Response:
     interval_miles: int = int(data["interval_miles"])
 
     if mode == "demo":
-        payload = analyze_demo_routes(
-            origin=origin,
-            destination=destination,
-            departure_utc=departure_utc,
-            load_weight_lbs=load_weight_lbs,
-            interval_miles=interval_miles,
-        )
+        try:
+            payload = analyze_demo_routes(
+                origin=origin,
+                destination=destination,
+                departure_utc=departure_utc,
+                load_weight_lbs=load_weight_lbs,
+                interval_miles=interval_miles,
+            )
+        except NoRouteError as exc:
+            if claim is not None:
+                release_idempotency_key(claim.cache_key)
+            return api_error_response(
+                "NO_ROUTE",
+                str(exc),
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                hint="Choose two locations connected by North American highways.",
+            )
         payload["rules_version"] = "spotter-v1"
         payload["routes_requested"] = 3
         payload["routes_returned"] = len(payload["routes"])
@@ -194,6 +202,15 @@ def analyze_routes_view(request: Request) -> Response:
                 departure_utc=departure_utc,
                 load_weight_lbs=load_weight_lbs,
                 interval_miles=interval_miles,
+            )
+        except NoRouteError as exc:
+            if claim is not None:
+                release_idempotency_key(claim.cache_key)
+            return api_error_response(
+                "NO_ROUTE",
+                str(exc),
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                hint="Choose two locations connected by North American highways or switch to Demo data.",
             )
         except (DirectionsError, WeatherError, ValueError) as exc:
             if claim is not None:
@@ -209,7 +226,5 @@ def analyze_routes_view(request: Request) -> Response:
         complete_idempotency_key(claim.cache_key, claim.request_hash, payload)
 
     resp = Response(payload, status=status.HTTP_200_OK)
-    resp["Cache-Control"] = (
-        "public, max-age=3600" if mode == "demo" else "private, max-age=300"
-    )
+    resp["Cache-Control"] = "no-store"
     return attach_contract_headers(resp)

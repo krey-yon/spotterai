@@ -56,6 +56,7 @@ export function routeAnalysisQueryOptions(payload: AnalyzeRoutesPayload) {
     queryKey: routeAnalysisQueryKey(payload),
     queryFn: ({ signal }) => analyzeRoutes(payload, signal),
     staleTime: payload.mode === "demo" ? Infinity : 5 * 60 * 1000,
+    retry: false,
   });
 }
 

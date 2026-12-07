@@ -35,9 +35,14 @@ class AnalyzeRoutesRequestSerializer(serializers.Serializer):
 
     def _validate_location(self, val: object, field_name: str) -> str | dict:
         if isinstance(val, str):
-            if not val.strip():
+            cleaned = val.strip()
+            if not cleaned:
                 raise serializers.ValidationError(f"{field_name} cannot be empty.")
-            return val.strip()
+            if len(cleaned) > 160:
+                raise serializers.ValidationError(
+                    f"{field_name} must be 160 characters or fewer."
+                )
+            return cleaned
         if isinstance(val, dict):
             ser = LocationInputSerializer(data=val)
             ser.is_valid(raise_exception=True)
@@ -51,6 +56,13 @@ class AnalyzeRoutesRequestSerializer(serializers.Serializer):
             return data
         raise serializers.ValidationError(f"{field_name} must be a string or location object.")
 
+    def to_internal_value(self, data: object) -> dict:
+        if isinstance(data, dict) and isinstance(data.get("load_weight_lbs"), bool):
+            raise serializers.ValidationError(
+                {"load_weight_lbs": ["load_weight_lbs must be a number, not a boolean."]}
+            )
+        return super().to_internal_value(data)
+
     def validate_origin(self, value: object) -> str | dict:
         return self._validate_location(value, "origin")
 
@@ -61,10 +73,14 @@ class AnalyzeRoutesRequestSerializer(serializers.Serializer):
         cleaned = value.strip()
         try:
             dt = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
-        except ValueError as exc:
+        except (ValueError, OverflowError) as exc:
             raise serializers.ValidationError(
                 "departure_time must be a valid ISO-8601 datetime."
             ) from exc
+        if dt.year < 2000 or dt.year > 2100:
+            raise serializers.ValidationError(
+                "departure_time year must be between 2000 and 2100."
+            )
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=UTC)
         return dt.astimezone(UTC)

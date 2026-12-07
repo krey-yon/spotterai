@@ -212,12 +212,9 @@ input[type="range"].rw-slider::-moz-range-thumb {
   transform: scale(var(--icon-swap-start-scale));
 }
 
-/* #12 Error state shake */
-.t-shake {
-  will-change: transform;
-}
-
+/* #12 Error state shake (promote layer only while actively shaking to avoid trapping combobox dropdowns) */
 .t-shake.is-shaking {
+  will-change: transform;
   animation: t-input-shake calc(var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2) linear;
 }
 
@@ -630,14 +627,30 @@ input[type="range"].rw-slider {
   }
 }
 
+@media (max-width: 639px) {
+  .forecast-bar {
+    inset: auto;
+    border: 0;
+    border-bottom: 1px solid var(--rw-border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  main.dashboard-shell {
+    padding-bottom: 72px;
+  }
+}
+
 @media (max-width: 480px) {
   .route-form :is(input, button:not([role="option"])),
   .route-form [role="group"] {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .route-form button[aria-label^="Clear"] {
-    min-height: 32px;
+    min-height: 36px;
   }
 
   .route-form button[type="submit"] {

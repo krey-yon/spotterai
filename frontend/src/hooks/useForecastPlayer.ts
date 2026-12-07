@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-export function useForecastPlayer(initialHour = 6, maxHour = 48) {
+export function useForecastPlayer(initialHour = 0, maxHour = 48) {
   const [hourOffset, setHourOffset] = useState<number>(initialHour);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
 

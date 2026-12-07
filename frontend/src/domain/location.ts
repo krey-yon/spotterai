@@ -1,4 +1,4 @@
-import type { DataMode, LocationSelection, LocationValue } from "./types";
+import type { CheckpointInterval, DataMode, LocationSelection, LocationValue } from "./types";
 
 export const INITIAL_ORIGIN: LocationValue = {
   name: "Trenton, NJ",
@@ -12,8 +12,16 @@ export const INITIAL_DESTINATION: LocationValue = {
   lat: 42.8864,
 };
 
-// Dec 8, 06:00 ET (EST = UTC-5) -> 11:00Z
-export const INITIAL_DEPARTURE_UTC = "2026-12-08T11:00:00.000Z";
+// Dec 8, 06:00 ET (EST = UTC-5) -> 11:00Z storm replay window
+export const DEMO_DEPARTURE_UTC = "2026-12-08T11:00:00.000Z";
+export const INITIAL_DEPARTURE_UTC = DEMO_DEPARTURE_UTC;
+
+export function getDefaultLiveDepartureUtc(now: Date = new Date()): string {
+  const nextHour = new Date(now.getTime());
+  nextHour.setUTCMinutes(0, 0, 0);
+  nextHour.setUTCHours(nextHour.getUTCHours() + 1);
+  return nextHour.toISOString();
+}
 
 export function isVerifiedLocation(loc: LocationValue): boolean {
   return Boolean(
@@ -105,4 +113,93 @@ export function validateLiveDepartureWindow(
     return "Live forecasts cover 1 day ago through 14 days ahead — adjust date or switch to Demo data.";
   }
   return null;
+}
+
+export interface UrlTripState {
+  mode?: DataMode;
+  origin?: LocationValue;
+  destination?: LocationValue;
+  departureUtc?: string;
+  loadWeightLbs?: number;
+  intervalMiles?: CheckpointInterval;
+}
+
+function parseUrlLocation(
+  params: URLSearchParams,
+  nameKey: string,
+  latKey: string,
+  lngKey: string,
+): LocationValue | undefined {
+  const name = params.get(nameKey)?.trim();
+  const latRaw = params.get(latKey);
+  const lngRaw = params.get(lngKey);
+  if (!name || latRaw === null || lngRaw === null) return undefined;
+  const lat = Number(latRaw);
+  const lng = Number(lngRaw);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return undefined;
+  }
+  return { name, lat, lng };
+}
+
+export function parseUrlTripState(search: string): UrlTripState {
+  const params = new URLSearchParams(search);
+  const state: UrlTripState = {};
+
+  const modeRaw = params.get("mode");
+  if (modeRaw === "demo" || modeRaw === "live") {
+    state.mode = modeRaw;
+  }
+
+  const origin = parseUrlLocation(params, "o", "olat", "olng");
+  if (origin) state.origin = origin;
+
+  const destination = parseUrlLocation(params, "d", "dlat", "dlng");
+  if (destination) state.destination = destination;
+
+  const depRaw = params.get("dep");
+  if (depRaw && Number.isFinite(Date.parse(depRaw))) {
+    state.departureUtc = new Date(Date.parse(depRaw)).toISOString();
+  }
+
+  const lbRaw = params.get("lb");
+  if (lbRaw !== null) {
+    const lbs = Number(lbRaw);
+    if (Number.isInteger(lbs) && lbs >= 0 && lbs <= 200000) {
+      state.loadWeightLbs = lbs;
+    }
+  }
+
+  const intRaw = Number(params.get("int"));
+  if (intRaw === 10 || intRaw === 25 || intRaw === 50) {
+    state.intervalMiles = intRaw;
+  }
+
+  return state;
+}
+
+export function buildUrlTripSearch(state: {
+  mode: DataMode;
+  origin: LocationValue;
+  destination: LocationValue;
+  departureUtc: string;
+  loadWeightLbs: number;
+  intervalMiles: CheckpointInterval;
+}): string {
+  const params = new URLSearchParams();
+  params.set("mode", state.mode);
+  if (isVerifiedLocation(state.origin)) {
+    params.set("o", state.origin.name);
+    params.set("olat", state.origin.lat!.toFixed(5));
+    params.set("olng", state.origin.lng!.toFixed(5));
+  }
+  if (isVerifiedLocation(state.destination)) {
+    params.set("d", state.destination.name);
+    params.set("dlat", state.destination.lat!.toFixed(5));
+    params.set("dlng", state.destination.lng!.toFixed(5));
+  }
+  params.set("dep", state.departureUtc);
+  params.set("lb", String(Math.round(state.loadWeightLbs)));
+  params.set("int", String(state.intervalMiles));
+  return `?${params.toString()}`;
 }

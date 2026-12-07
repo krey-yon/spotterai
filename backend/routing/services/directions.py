@@ -28,6 +28,10 @@ class DirectionsError(Exception):
     pass
 
 
+class NoRouteError(DirectionsError):
+    pass
+
+
 def _inspect_truck_warning(
     raw: dict[str, Any],
     dist_miles: float,
@@ -108,9 +112,20 @@ def _fetch_osrm_single(
         "steps": "true",
     }
     resp = client.get(url, params=params)
+    if resp.status_code == 400:
+        try:
+            err_payload = resp.json()
+        except Exception:
+            err_payload = {}
+        err_code = err_payload.get("code")
+        if err_code in {"NoRoute", "NoSegment", "InvalidValue"} or not err_code:
+            raise NoRouteError("No drivable truck route exists between these locations.")
     resp.raise_for_status()
     payload = resp.json()
-    if payload.get("code") != "Ok":
+    code = payload.get("code")
+    if code in {"NoRoute", "NoSegment"}:
+        raise NoRouteError("No drivable truck route exists between these locations.")
+    if code != "Ok":
         return []
 
     parsed: list[dict[str, Any]] = []
@@ -264,6 +279,8 @@ def fetch_three_routes(origin: dict[str, Any], dest: dict[str, Any]) -> list[dic
                                 break
                     except Exception:
                         continue
+    except NoRouteError:
+        raise
     except httpx.TimeoutException as exc:
         logger.warning("Directions provider timed out: %s", type(exc).__name__)
         raise DirectionsError(
@@ -281,7 +298,7 @@ def fetch_three_routes(origin: dict[str, Any], dest: dict[str, Any]) -> list[dic
         ) from exc
 
     if not routes:
-        raise DirectionsError("No drivable routes returned by routing provider.")
+        raise NoRouteError("No drivable truck route exists between these locations.")
 
     # Return honest distinct route count (up to 3) — never invent duplicate clones
     deduped: list[dict[str, Any]] = []

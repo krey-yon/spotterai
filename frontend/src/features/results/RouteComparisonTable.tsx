@@ -76,6 +76,7 @@ interface RouteComparisonTableProps {
   routesReturned?: number;
   isStale?: boolean;
   hasFormErrors?: boolean;
+  errorMessage?: string | null;
   loading: boolean;
   inspectLabel?: string | null;
   onInspectWorst?: () => void;
@@ -96,6 +97,7 @@ export function RouteComparisonTable({
   routesReturned,
   isStale = false,
   hasFormErrors = false,
+  errorMessage = null,
   loading,
   inspectLabel,
   onInspectWorst,
@@ -405,7 +407,7 @@ export function RouteComparisonTable({
             {!routes.length && (
               <tr>
                 <td colSpan={6} className="text-slate-600">
-                  Enter an origin and destination to compare routes.
+                  {errorMessage || "Enter an origin and destination to compare routes."}
                 </td>
               </tr>
             )}

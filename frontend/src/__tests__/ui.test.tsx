@@ -4,13 +4,19 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError, analyzeRoutes, routeAnalysisQueryKey, searchLocations } from "../api";
 import {
   asRouteId,
+  buildUrlTripSearch,
   classifyLocation,
+  etLocalInputToUtcIso,
   formatEtTimeOnly,
+  getDefaultLiveDepartureUtc,
+  parseUrlTripState,
   resolveModeForLocations,
   SPOTTER_PRESET_LANES,
+  toEtLocalInputValue,
   validateLiveDepartureWindow,
   type RouteOption,
 } from "../domain";
+import { useForecastPlayer } from "../hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControlBar, TopBar } from "../features/controls";
 import { MapErrorBoundary, RouteMap } from "../features/map";
@@ -925,7 +931,7 @@ describe("Route Weather UI components", () => {
       const items = await searchLocations("Chicago");
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/locations/?q=Chicago&page=1&page_size=6",
-        { signal: undefined },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
       expect(items).toHaveLength(1);
       expect(items[0].name).toBe("Chicago");
@@ -1406,6 +1412,102 @@ describe("Route Weather UI components", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /Calculate Routes/i }));
       expect(container.querySelectorAll(".t-shake.is-shaking").length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  describe("QA batch regression fixes (RW-01..RW-41)", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("RW-31: converts ET local datetime inputs accurately across DST transitions", () => {
+      const springUtc = etLocalInputToUtcIso("2027-03-14T05:00");
+      expect(springUtc).toBe("2027-03-14T09:00:00.000Z");
+      expect(toEtLocalInputValue(springUtc)).toBe("2027-03-14T05:00");
+
+      const fallUtc = etLocalInputToUtcIso("2027-11-07T03:00");
+      expect(fallUtc).toBe("2027-11-07T08:00:00.000Z");
+      expect(toEtLocalInputValue(fallUtc)).toBe("2027-11-07T03:00");
+    });
+
+    it("RW-22 & RW-09: default Live departure stays inside window and URL state round-trips", () => {
+      const now = new Date("2026-12-15T14:22:00.000Z");
+      const dep = getDefaultLiveDepartureUtc(now);
+      expect(validateLiveDepartureWindow(dep, now)).toBeNull();
+
+      const search = buildUrlTripSearch({
+        mode: "live",
+        origin: { name: "Chicago, IL", lat: 41.8781, lng: -87.6298 },
+        destination: { name: "Dallas, TX", lat: 32.7767, lng: -96.797 },
+        departureUtc: dep,
+        loadWeightLbs: 40000,
+        intervalMiles: 50,
+      });
+      const parsed = parseUrlTripState(search);
+      expect(parsed.mode).toBe("live");
+      expect(parsed.origin?.name).toBe("Chicago, IL");
+      expect(parsed.destination?.name).toBe("Dallas, TX");
+      expect(parsed.loadWeightLbs).toBe(40000);
+      expect(parsed.intervalMiles).toBe(50);
+    });
+
+    it("RW-18 & RW-41: rejects empty routes[] array and annotates non-JSON HTTP errors", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              origin: { name: "Trenton, NJ" },
+              destination: { name: "Buffalo, NY" },
+              recommendation: { headline: "0 routes" },
+              routes: [],
+              heatmap_frames: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        ),
+      );
+
+      await expect(
+        analyzeRoutes({
+          origin: { name: "Trenton, NJ", lat: 40.2171, lng: -74.7429 },
+          destination: { name: "Buffalo, NY", lat: 42.8864, lng: -78.8784 },
+          departure_time: "2026-12-08T11:00:00Z",
+          load_weight_lbs: 42000,
+          interval_miles: 25,
+          mode: "demo",
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response("<html>502 Bad Gateway</html>", {
+            status: 502,
+            headers: { "Content-Type": "text/html" },
+          }),
+        ),
+      );
+
+      await expect(
+        analyzeRoutes({
+          origin: { name: "Trenton, NJ", lat: 40.2171, lng: -74.7429 },
+          destination: { name: "Buffalo, NY", lat: 42.8864, lng: -78.8784 },
+          departure_time: "2026-12-08T11:00:00Z",
+          load_weight_lbs: 42000,
+          interval_miles: 25,
+          mode: "live",
+        }),
+      ).rejects.toMatchObject({ status: 502, message: expect.stringContaining("HTTP 502") });
+    });
+
+    it("RW-26: useForecastPlayer initializes at hour 0 by default", () => {
+      function Probe() {
+        const { hourOffset } = useForecastPlayer();
+        return <span data-testid="hour-offset">{hourOffset}</span>;
+      }
+      render(<Probe />);
+      expect(screen.getByTestId("hour-offset")).toHaveTextContent("0");
     });
   });
 });

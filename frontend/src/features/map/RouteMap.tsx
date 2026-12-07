@@ -675,8 +675,12 @@ export function RouteMap({
       const cpSrc = map.getSource("checkpoints-src") as
         | maplibregl.GeoJSONSource
         | undefined;
-      if (cpSrc && selectedRoute) {
-        cpSrc.setData(buildCheckpointsGeoJson(routes, selectedRoute.id));
+      if (cpSrc) {
+        cpSrc.setData(
+          selectedRoute
+            ? buildCheckpointsGeoJson(routes, selectedRoute.id)
+            : { type: "FeatureCollection", features: [] },
+        );
       }
 
       const refRoute = selectedRoute ?? routes[0];
@@ -792,12 +796,14 @@ export function RouteMap({
         }
       }
       if (count > 0) {
+        const containerW = map.getContainer().clientWidth || 640;
+        const compactViewport = containerW < 640;
         map.fitBounds(bounds, {
           padding: {
-            top: 88,
-            bottom: 116,
-            left: Math.min(110, map.getContainer().clientWidth * 0.16),
-            right: Math.min(95, map.getContainer().clientWidth * 0.14),
+            top: compactViewport ? 44 : 104,
+            bottom: compactViewport ? 68 : 116,
+            left: Math.min(110, containerW * (compactViewport ? 0.1 : 0.16)),
+            right: Math.min(95, containerW * (compactViewport ? 0.1 : 0.14)),
           },
           duration: 500,
         });
@@ -862,33 +868,15 @@ export function RouteMap({
   }, [selectedCheckpoint, mapReady, webglFallback]);
 
   return (
-    <div className="dashboard-panel corridor-map relative overflow-hidden bg-[#DCEAF7]">
+    <div className="dashboard-panel corridor-map relative flex flex-col overflow-hidden bg-[#DCEAF7] sm:block">
       <div role="status" aria-live="polite" className="sr-only">
         {selectedCheckpoint
           ? `Inspecting checkpoint ${selectedCheckpoint.index}: ${selectedCheckpoint.label}, ${selectedCheckpoint.risk_label} risk`
           : ""}
       </div>
-      <div className="absolute inset-0">
-        {webglFallback ? (
-          <FallbackCorridorMap
-            routes={routes}
-            selectedRouteId={selectedRoute?.id ?? ""}
-            selectedCheckpoint={selectedCheckpoint}
-            originName={originName}
-            destinationName={destinationName}
-            activeFrame={activeFrame}
-            reasonMessage={fallbackReason}
-            onSelectRoute={onSelectRoute}
-            onSelectCheckpoint={onSelectCheckpoint}
-            onCloseCheckpoint={onCloseCheckpoint}
-          />
-        ) : (
-          <div ref={containerRef} className="h-full w-full" />
-        )}
-      </div>
 
-      {/* Top floating Forecast slider bar */}
-      <div className="forecast-bar absolute z-10">
+      {/* Top Forecast slider bar: docked above map on <640px mobile, floating overlay on >=640px */}
+      <div className="forecast-bar relative z-10 shrink-0 sm:absolute">
         <span className="forecast-title">Forecast (0–48h)</span>
 
         <button
@@ -949,29 +937,49 @@ export function RouteMap({
         </select>
       </div>
 
-      {/* Left floating zoom controls (WebGL mode only) */}
-      {!webglFallback && (
-        <div className="absolute top-[74px] left-3 z-10 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white/95 shadow-md">
-          <button
-            type="button"
-            aria-label="Zoom in"
-            onClick={() => mapRef.current?.zoomIn()}
-            className="flex h-8 w-8 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-50 focus:outline-none"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom out"
-            onClick={() => mapRef.current?.zoomOut()}
-            className="flex h-8 w-8 items-center justify-center text-slate-700 hover:bg-slate-50 focus:outline-none"
-          >
-            <Minus className="h-4 w-4" />
-          </button>
+      <div className="relative min-h-[310px] flex-1 sm:static">
+        <div className="absolute inset-0">
+          {webglFallback ? (
+            <FallbackCorridorMap
+              routes={routes}
+              selectedRouteId={selectedRoute?.id ?? ""}
+              selectedCheckpoint={selectedCheckpoint}
+              originName={originName}
+              destinationName={destinationName}
+              activeFrame={activeFrame}
+              reasonMessage={fallbackReason}
+              onSelectRoute={onSelectRoute}
+              onSelectCheckpoint={onSelectCheckpoint}
+              onCloseCheckpoint={onCloseCheckpoint}
+            />
+          ) : (
+            <div ref={containerRef} className="h-full w-full" />
+          )}
         </div>
-      )}
 
-      <div className="map-legend absolute z-10">
+        {/* Left floating zoom controls (WebGL mode only) */}
+        {!webglFallback && (
+          <div className="absolute top-3 left-3 z-10 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white/95 shadow-md sm:top-[74px]">
+            <button
+              type="button"
+              aria-label="Zoom in"
+              onClick={() => mapRef.current?.zoomIn()}
+              className="flex h-8 w-8 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-50 focus:outline-none"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Zoom out"
+              onClick={() => mapRef.current?.zoomOut()}
+              className="flex h-8 w-8 items-center justify-center text-slate-700 hover:bg-slate-50 focus:outline-none"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        <div className="map-legend absolute z-10">
         <div className={legendOpen ? "map-legend-grid" : undefined}>
           <button
             type="button"
@@ -1010,6 +1018,7 @@ export function RouteMap({
               </div>
             </>
           )}
+        </div>
         </div>
       </div>
     </div>

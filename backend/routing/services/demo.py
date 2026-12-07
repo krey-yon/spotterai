@@ -16,6 +16,7 @@ from routing.domain.risk import (
     rank_routes,
     summarize_route_risk,
 )
+from routing.services.directions import NoRouteError
 
 # Three realistic NJ/PA/NY freight corridors between Trenton, NJ and Buffalo, NY
 # Route A (central I-80 -> I-380 -> I-81 -> I-86 -> US-219): Balanced / Recommended
@@ -85,7 +86,7 @@ DEMO_CORRIDORS: list[dict[str, Any]] = [
             (116.0, "I-81 / MP 194"),
             (142.0, "Binghamton, NY"),
             (185.0, "Elmira / I-86"),
-            (240.0, "I-86 / MP 350"),
+            (240.0, "I-86 / Hornell"),
             (310.0, "Cuba / I-86"),
             (348.0, "US-219 / Springville"),
         ],
@@ -225,6 +226,15 @@ def analyze_demo_routes(
     target_orig = [float(origin["lng"]), float(origin["lat"])]
     target_dest = [float(destination["lng"]), float(destination["lat"])]
 
+    def _in_north_america(pt: list[float]) -> bool:
+        return -168.0 <= pt[0] <= -50.0 and 15.0 <= pt[1] <= 72.0
+
+    direct_miles = haversine_miles(target_orig[1], target_orig[0], target_dest[1], target_dest[0])
+    if not _in_north_america(target_orig) or not _in_north_america(target_dest) or direct_miles > 3500.0:
+        raise NoRouteError(
+            "No drivable North American highway route exists between these locations."
+        )
+
     is_default_corridor = (
         haversine_miles(target_orig[1], target_orig[0], default_orig[1], default_orig[0]) < 20.0
         and haversine_miles(target_dest[1], target_dest[0], default_dest[1], default_dest[0]) < 20.0
@@ -275,6 +285,39 @@ def analyze_demo_routes(
             cp.update(risk.to_dict())
 
         summary = summarize_route_risk(checkpoints, dist_miles, dur_seconds)
+        if interval_miles != 10:
+            dense_checkpoints = sample_route_checkpoints(
+                coords=coords,
+                total_duration_seconds=dur_seconds,
+                interval_miles=10,
+                departure_dt=dep_utc,
+                origin_name=origin["name"],
+                dest_name=destination["name"],
+                step_markers=markers,
+                reported_distance_miles=dist_miles,
+            )
+            dep_phase = (dep_utc.hour % 24) * 0.15
+            for dcp in dense_checkpoints:
+                d_hours = dcp["elapsed_seconds"] / 3600.0
+                dwx = _synthetic_storm_weather(dcp["lng"], dcp["lat"], d_hours + dep_phase)
+                drisk = evaluate_checkpoint_risk(
+                    dwx["wind_mph"],
+                    dwx["rain_in_hr"],
+                    dwx["snow_in_hr"],
+                    load_weight_lbs,
+                )
+                dcp.update(dwx)
+                dcp.update(drisk.to_dict())
+            dense_summary = summarize_route_risk(dense_checkpoints, dist_miles, dur_seconds)
+            for key in (
+                "severe_miles",
+                "high_miles",
+                "moderate_miles",
+                "low_miles",
+                "no_travel_miles",
+                "has_no_travel",
+            ):
+                summary[key] = dense_summary[key]
         segments_geojson = build_route_segments(coords, checkpoints)
 
         analyzed_routes.append(

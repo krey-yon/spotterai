@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import re
+import unicodedata
 from typing import Any
 
 import httpx
@@ -71,6 +73,28 @@ _SETTLEMENT_PLACE_TYPES = {
     "state",
     "administrative",
 }
+
+
+_SUSPICIOUS_QUERY_RE = re.compile(r"[<>;{}=`\x00]|--|/\*|\*/|%00")
+
+
+def _is_suspicious_or_non_place_query(query: str) -> bool:
+    if not query or not any(ch.isalpha() for ch in query):
+        return True
+    return bool(_SUSPICIOUS_QUERY_RE.search(query))
+
+
+def _fold_accents(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", value)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _prefer_global_geocode(query: str) -> bool:
+    lowered = query.lower()
+    if any(ord(ch) > 127 for ch in query):
+        return True
+    intl_suffixes = (", uk", "united kingdom", ", gb", ", de", "germany", ", fr", "france")
+    return any(token in lowered for token in intl_suffixes)
 
 
 class GeocodingError(Exception):
@@ -292,7 +316,7 @@ def _fetch_nominatim_items(
 
 def geocode_query(query: str, limit: int = 5) -> list[dict[str, Any]]:
     cleaned = query.strip()
-    if len(cleaned) < 2:
+    if len(cleaned) < 2 or _is_suspicious_or_non_place_query(cleaned):
         return []
 
     cache_key = "geocode:v2:" + hashlib.sha256(f"{cleaned.lower()}:{limit}".encode()).hexdigest()[:24]
@@ -350,13 +374,20 @@ def geocode_query(query: str, limit: int = 5) -> list[dict[str, Any]]:
             seen = set()
 
     # 2. Photon (Komoot OpenStreetMap) primary zero-key geocoder
+    prefer_global = _prefer_global_geocode(cleaned)
+    folded = _fold_accents(cleaned)
     if not results:
         try:
             with httpx.Client(timeout=8.0) as client:
+                primary_bbox = None if prefer_global else NORTH_AMERICA_BBOX
                 photon_items = _fetch_photon_features(
-                    client, cleaned, limit, headers, NORTH_AMERICA_BBOX
+                    client, cleaned, limit, headers, primary_bbox
                 )
-                if not photon_items:
+                if not photon_items and folded != cleaned:
+                    photon_items = _fetch_photon_features(
+                        client, folded, limit, headers, primary_bbox
+                    )
+                if not photon_items and primary_bbox is not None:
                     photon_items = _fetch_photon_features(client, cleaned, limit, headers, None)
                 for item in photon_items:
                     _append_unique(results, seen, item)
@@ -368,8 +399,9 @@ def geocode_query(query: str, limit: int = 5) -> list[dict[str, Any]]:
     if not results:
         try:
             with httpx.Client(timeout=8.0) as client:
-                nom_items = _fetch_nominatim_items(client, cleaned, limit, headers, "us,ca")
-                if not nom_items:
+                primary_cc = None if prefer_global else "us,ca"
+                nom_items = _fetch_nominatim_items(client, cleaned, limit, headers, primary_cc)
+                if not nom_items and primary_cc is not None:
                     nom_items = _fetch_nominatim_items(client, cleaned, limit, headers, None)
                 for item in nom_items:
                     _append_unique(results, seen, item)
@@ -406,6 +438,8 @@ def resolve_location(value: str | dict[str, Any]) -> dict[str, Any]:
 
     if not isinstance(value, str) or not value.strip():
         raise GeocodingError("Location name or coordinates are required.")
+    if _is_suspicious_or_non_place_query(value.strip()):
+        raise GeocodingError(f"Could not geocode invalid location query: {value[:80]}")
 
     fallback = _match_fallback_cities(value, 1)
     if fallback and fallback[0]["label"].lower() == value.strip().lower():

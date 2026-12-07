@@ -99,8 +99,12 @@ export function CheckpointDetailPanel({
       selectedCheckpointIndex !== null
         ? visibleCheckpoints.findIndex((cp) => cp.index === selectedCheckpointIndex)
         : -1;
-    setExpandedAll(pos >= DEFAULT_VISIBLE_ROWS);
-  }, [route?.id]);
+    if (pos >= DEFAULT_VISIBLE_ROWS) {
+      setExpandedAll(true);
+    } else {
+      setExpandedAll(false);
+    }
+  }, [originName, destinationName]);
 
   useEffect(() => {
     if (selectedCheckpointIndex === null) return;

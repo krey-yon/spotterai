@@ -68,12 +68,13 @@ export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
       const nextKey = routeAnalysisQueryKey(payload);
       const currentKey = routeAnalysisQueryKey(activePayload);
       if (JSON.stringify(nextKey) === JSON.stringify(currentKey)) {
+        if (query.isFetching) return;
         await queryClient.invalidateQueries({ queryKey: nextKey });
       } else {
         setActivePayload(payload);
       }
     },
-    [activePayload, queryClient],
+    [activePayload, query.isFetching, queryClient],
   );
 
   const cancelAnalysis = useCallback(() => {

@@ -18,7 +18,11 @@ import {
   INITIAL_DEPARTURE_UTC,
   INITIAL_DESTINATION,
   INITIAL_ORIGIN,
+  buildUrlTripSearch,
+  getDefaultLiveDepartureUtc,
+  parseUrlTripState,
   resolveModeForLocations,
+  validateLiveDepartureWindow,
   type AnalyzeRoutesPayload,
   type Checkpoint,
   type CheckpointInterval,
@@ -30,12 +34,32 @@ import {
 export { SPOTTER_PRESET_LANES };
 
 export function App() {
-  const [mode, setMode] = useState<DataMode>("demo");
-  const [origin, setOrigin] = useState<LocationValue>(INITIAL_ORIGIN);
-  const [destination, setDestination] = useState<LocationValue>(INITIAL_DESTINATION);
-  const [departureUtc, setDepartureUtc] = useState<string>(INITIAL_DEPARTURE_UTC);
-  const [loadWeightLbs, setLoadWeightLbs] = useState<number>(42000);
-  const [intervalMiles, setIntervalMiles] = useState<CheckpointInterval>(25);
+  const initialUrlState =
+    typeof window !== "undefined" ? parseUrlTripState(window.location.search) : {};
+  const initOrigin = initialUrlState.origin ?? INITIAL_ORIGIN;
+  const initDest = initialUrlState.destination ?? INITIAL_DESTINATION;
+  const initMode = resolveModeForLocations(
+    initOrigin,
+    initDest,
+    initialUrlState.mode ?? "demo",
+    initialUrlState.mode,
+  );
+  const initDeparture =
+    initialUrlState.departureUtc ??
+    (initMode === "live" && validateLiveDepartureWindow(INITIAL_DEPARTURE_UTC)
+      ? getDefaultLiveDepartureUtc()
+      : INITIAL_DEPARTURE_UTC);
+
+  const [mode, setMode] = useState<DataMode>(initMode);
+  const [origin, setOrigin] = useState<LocationValue>(initOrigin);
+  const [destination, setDestination] = useState<LocationValue>(initDest);
+  const [departureUtc, setDepartureUtc] = useState<string>(initDeparture);
+  const [loadWeightLbs, setLoadWeightLbs] = useState<number>(
+    initialUrlState.loadWeightLbs ?? 42000,
+  );
+  const [intervalMiles, setIntervalMiles] = useState<CheckpointInterval>(
+    initialUrlState.intervalMiles ?? 25,
+  );
 
   const [selectedRouteId, setSelectedRouteId] = useState<RouteId | "">("");
   const [selectedCheckpoint, setSelectedCheckpoint] = useState<Checkpoint | null>(
@@ -45,12 +69,12 @@ export function App() {
   const lastCheckpointOpenerRef = useRef<HTMLElement | null>(null);
 
   const initialPayload: AnalyzeRoutesPayload = {
-    origin: INITIAL_ORIGIN,
-    destination: INITIAL_DESTINATION,
-    departure_time: INITIAL_DEPARTURE_UTC,
-    load_weight_lbs: 42000,
-    interval_miles: 25,
-    mode: "demo",
+    origin: initOrigin,
+    destination: initDest,
+    departure_time: initDeparture,
+    load_weight_lbs: initialUrlState.loadWeightLbs ?? 42000,
+    interval_miles: initialUrlState.intervalMiles ?? 25,
+    mode: initMode,
   };
 
   const {
@@ -62,16 +86,38 @@ export function App() {
     cancelAnalysis,
     prefetchAnalysis,
   } = useRouteAnalysis(initialPayload);
-  const { hourOffset, isPlaying, togglePlay, selectHour } = useForecastPlayer(6, 48);
+  const { hourOffset, isPlaying, togglePlay, selectHour } = useForecastPlayer(0, 48);
+
+  const lastTripKeyRef = useRef<string>("");
 
   useEffect(() => {
     if (!data?.routes.length) return;
     setSelectedRouteId((prev) => {
       if (prev && data.routes.some((r) => r.id === prev)) return prev;
-      return (data.mode === "demo" ? data.routes.find((route) => route.is_fastest) : null)?.id ?? data.routes[0].id;
+      return (data.routes.find((route) => route.is_recommended) ?? data.routes[0]).id;
     });
     setSelectedCheckpoint(null);
-  }, [data]);
+
+    const tripKey = `${data.mode}|${data.origin?.name ?? ""}|${data.destination?.name ?? ""}|${data.departure_utc}`;
+    if (lastTripKeyRef.current && lastTripKeyRef.current !== tripKey) {
+      selectHour(0);
+    }
+    lastTripKeyRef.current = tripKey;
+
+    if (typeof window !== "undefined") {
+      const nextSearch = buildUrlTripSearch({
+        mode: data.mode,
+        origin: data.origin,
+        destination: data.destination,
+        departureUtc: data.departure_utc,
+        loadWeightLbs: data.load_weight_lbs,
+        intervalMiles: data.interval_miles,
+      });
+      if (window.location.search !== nextSearch) {
+        window.history.replaceState(null, "", `${window.location.pathname}${nextSearch}`);
+      }
+    }
+  }, [data, selectHour]);
 
   useEffect(() => {
     if (error) {
@@ -115,12 +161,23 @@ export function App() {
       setMode(nextMode);
     }
 
-    void runAnalysis(buildPayload({ ...overrides, mode: nextMode }));
+    let nextDep = (overrides?.departure_time as string | undefined) ?? departureUtc;
+    if (
+      overrides?.departure_time === undefined &&
+      nextMode === "live" &&
+      validateLiveDepartureWindow(nextDep)
+    ) {
+      nextDep = getDefaultLiveDepartureUtc();
+      setDepartureUtc(nextDep);
+    }
+
+    void runAnalysis(buildPayload({ ...overrides, departure_time: nextDep, mode: nextMode }));
   };
 
   const handlePrefetchInterval = (nextInterval: CheckpointInterval) => {
     if (!isVerifiedLocation(origin) || !isVerifiedLocation(destination)) return;
     const nextMode = resolveModeForLocations(origin, destination, mode);
+    if (nextMode === "live") return;
     prefetchAnalysis(buildPayload({ interval_miles: nextInterval, mode: nextMode }));
   };
 
@@ -129,15 +186,18 @@ export function App() {
     const nextOrig = destination;
     const nextDest = origin;
     const nextMode = resolveModeForLocations(nextOrig, nextDest, mode);
+    if (nextMode === "live") return;
     prefetchAnalysis(buildPayload({ origin: nextOrig, destination: nextDest, mode: nextMode }));
   };
 
   const handlePrefetchMode = (nextMode: DataMode) => {
+    if (nextMode === "live") return;
     if (!isVerifiedLocation(origin) || !isVerifiedLocation(destination)) return;
     prefetchAnalysis(buildPayload({ mode: nextMode }));
   };
 
   const handlePrefetchLane = (lane: PresetLane) => {
+    if (lane.mode === "live") return;
     prefetchAnalysis(
       buildPayload({
         mode: lane.mode,
@@ -197,14 +257,14 @@ export function App() {
   const activeRoute =
     data?.routes.find((r) => r.id === selectedRouteId) ?? data?.routes[0] ?? null;
 
-  const displayOrigin = data?.origin.name ?? origin.name;
-  const displayDest = data?.destination.name ?? destination.name;
+  const displayOrigin = data?.origin?.name ?? origin.name;
+  const displayDest = data?.destination?.name ?? destination.name;
 
   const isStale = Boolean(
     data &&
       !loading &&
-      (origin.name.trim().toLowerCase() !== data.origin.name.trim().toLowerCase() ||
-        destination.name.trim().toLowerCase() !== data.destination.name.trim().toLowerCase() ||
+      (origin.name.trim().toLowerCase() !== (data.origin?.name ?? "").trim().toLowerCase() ||
+        destination.name.trim().toLowerCase() !== (data.destination?.name ?? "").trim().toLowerCase() ||
         Math.round(loadWeightLbs) !== Math.round(data.load_weight_lbs) ||
         new Date(departureUtc).getTime() !== new Date(data.departure_utc).getTime()),
   );
@@ -289,19 +349,21 @@ export function App() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleCalculate()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Retry
-              </button>
+              {error.code !== "NO_ROUTE" && (
+                <button
+                  type="button"
+                  onClick={() => handleCalculate()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 focus:outline-none"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+              )}
               {mode === "live" && (
                 <button
                   type="button"
                   onClick={() => handleToggleMode("demo")}
-                  className="rounded-lg bg-[#1D5FD1] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174EB0]"
+                  className="rounded-lg bg-[#1D5FD1] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#174EB0] focus:outline-none"
                 >
                   Use Demo Data
                 </button>
@@ -349,6 +411,7 @@ export function App() {
               routesReturned={data?.routes_returned}
               isStale={isStale}
               hasFormErrors={hasFormErrors}
+              errorMessage={error?.message ?? null}
               loading={isInitialLoading || loading}
               inspectLabel={
                 inspectTarget

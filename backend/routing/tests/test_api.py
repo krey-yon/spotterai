@@ -603,3 +603,161 @@ def test_live_blm_step_triggers_truck_warning_and_response_disclaimer(client: AP
     assert "commercial truck restrictions" in body["routing_disclaimer"].lower()
     assert "border" in body["routing_disclaimer"].lower()
     assert any("blm" in (r.get("truck_warning") or "").lower() for r in body["routes"])
+
+
+def test_security_headers_slashless_post_and_gzip(client: APIClient) -> None:
+    resp = client.post(
+        "/api/route-analyses",
+        {
+            "origin": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+            "destination": {"name": "Buffalo, NY", "lng": -78.8784, "lat": 42.8864},
+            "departure_time": "2026-12-08T11:00:00Z",
+            "load_weight_lbs": 42000,
+            "interval_miles": 25,
+            "mode": "demo",
+        },
+        format="json",
+        HTTP_ACCEPT_ENCODING="gzip",
+    )
+    assert resp.status_code == 200
+    assert resp.headers.get("Cache-Control") == "no-store"
+    assert resp.headers.get("X-Frame-Options") == "DENY"
+    assert "frame-ancestors" in (resp.headers.get("Content-Security-Policy") or "")
+    assert resp.headers.get("Content-Encoding") == "gzip"
+
+
+def test_strict_validation_for_boolean_weight_long_city_extreme_year_and_text_plain(
+    client: APIClient,
+) -> None:
+    plain_resp = client.post(
+        "/api/route-analyses/",
+        '{"origin": "Trenton, NJ", "destination": "Buffalo, NY"}',
+        content_type="text/plain",
+    )
+    assert plain_resp.status_code == 415
+
+    bool_weight = client.post(
+        "/api/route-analyses/",
+        {
+            "origin": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+            "destination": {"name": "Buffalo, NY", "lng": -78.8784, "lat": 42.8864},
+            "departure_time": "2026-12-08T11:00:00Z",
+            "load_weight_lbs": True,
+            "interval_miles": 25,
+            "mode": "demo",
+        },
+        format="json",
+    )
+    assert bool_weight.status_code == 400
+
+    long_str = client.post(
+        "/api/route-analyses/",
+        {
+            "origin": "X" * 300,
+            "destination": {"name": "Buffalo, NY", "lng": -78.8784, "lat": 42.8864},
+            "departure_time": "2026-12-08T11:00:00Z",
+            "load_weight_lbs": 42000,
+            "interval_miles": 25,
+            "mode": "demo",
+        },
+        format="json",
+    )
+    assert long_str.status_code == 400
+
+    year_9999 = client.post(
+        "/api/route-analyses/",
+        {
+            "origin": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+            "destination": {"name": "Buffalo, NY", "lng": -78.8784, "lat": 42.8864},
+            "departure_time": "9999-12-31T00:00:00Z",
+            "load_weight_lbs": 42000,
+            "interval_miles": 25,
+            "mode": "demo",
+        },
+        format="json",
+    )
+    assert year_9999.status_code == 400
+
+
+def test_unroutable_pairs_return_422_and_garbage_geocode_rejected(client: APIClient) -> None:
+    from routing.services import NoRouteError
+
+    demo_ocean = client.post(
+        "/api/route-analyses/",
+        {
+            "origin": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+            "destination": {"name": "Honolulu, HI", "lng": -157.8583, "lat": 21.3069},
+            "departure_time": "2026-12-08T11:00:00Z",
+            "load_weight_lbs": 42000,
+            "interval_miles": 25,
+            "mode": "demo",
+        },
+        format="json",
+    )
+    assert demo_ocean.status_code == 422
+    assert demo_ocean.json()["error"]["code"] == "NO_ROUTE"
+
+    with patch(
+        "routing.domain.analysis.fetch_three_routes",
+        side_effect=NoRouteError("No drivable truck route exists between these locations."),
+    ):
+        live_ocean = client.post(
+            "/api/route-analyses/",
+            {
+                "origin": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+                "destination": {"name": "Honolulu, HI", "lng": -157.8583, "lat": 21.3069},
+                "departure_time": "2026-12-08T11:00:00Z",
+                "load_weight_lbs": 42000,
+                "interval_miles": 25,
+                "mode": "live",
+            },
+            format="json",
+        )
+    assert live_ocean.status_code == 422
+    assert live_ocean.json()["error"]["code"] == "NO_ROUTE"
+
+    for garbage in ("<script>alert(1)</script>", "'; DROP TABLE", "12345"):
+        bad_geo = client.post(
+            "/api/route-analyses/",
+            {
+                "origin": garbage,
+                "destination": {"name": "Buffalo, NY", "lng": -78.8784, "lat": 42.8864},
+                "departure_time": "2026-12-08T11:00:00Z",
+                "load_weight_lbs": 42000,
+                "interval_miles": 25,
+                "mode": "demo",
+            },
+            format="json",
+        )
+        assert bad_geo.status_code == 400
+        assert bad_geo.json()["error"]["code"] == "GEOCODING_FAILED"
+
+
+def test_demo_severe_miles_stable_across_intervals_and_consistent_pagination(
+    client: APIClient,
+) -> None:
+    base = {
+        "origin": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+        "destination": {"name": "Buffalo, NY", "lng": -78.8784, "lat": 42.8864},
+        "departure_time": "2026-12-08T11:00:00Z",
+        "load_weight_lbs": 42000,
+        "mode": "demo",
+    }
+    res10 = client.post("/api/route-analyses/", {**base, "interval_miles": 10}, format="json").json()
+    res25 = client.post("/api/route-analyses/", {**base, "interval_miles": 25}, format="json").json()
+    res50 = client.post("/api/route-analyses/", {**base, "interval_miles": 50}, format="json").json()
+
+    r3_10 = next(r for r in res10["routes"] if r["code"] == "R3")["summary"]["severe_miles"]
+    r3_25 = next(r for r in res25["routes"] if r["code"] == "R3")["summary"]["severe_miles"]
+    r3_50 = next(r for r in res50["routes"] if r["code"] == "R3")["summary"]["severe_miles"]
+    assert r3_10 == r3_25 == r3_50
+
+    items = [
+        {"label": f"Dallas {i}, TX", "name": f"Dallas {i}", "lng": -96.7, "lat": 32.7}
+        for i in range(13)
+    ]
+    with patch("routing.api.views.geocode_query", return_value=items):
+        p1 = client.get("/api/locations/", {"q": "Dallas", "page": "1", "page_size": "6"}).json()
+        p2 = client.get("/api/locations/", {"q": "Dallas", "page": "2", "page_size": "6"}).json()
+    assert p1["pagination"]["total_items"] == 13
+    assert p2["pagination"]["total_items"] == 13
