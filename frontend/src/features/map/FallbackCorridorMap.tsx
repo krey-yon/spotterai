@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef } from "react";
-import { Info, X } from "lucide-react";
+import { useMemo } from "react";
+import { Info } from "lucide-react";
 import {
-  formatEtMonthDayTime,
   type Checkpoint,
   type HeatmapFrame,
   type RouteId,
   type RouteOption,
 } from "../../domain";
+import { CheckpointCard } from "./CheckpointCard";
 
 interface FallbackCorridorMapProps {
   routes: RouteOption[];
@@ -51,18 +51,10 @@ export function FallbackCorridorMap({
   onSelectCheckpoint,
   onCloseCheckpoint,
 }: FallbackCorridorMapProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-
   const selectedRoute = useMemo(
     () => routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null,
     [routes, selectedRouteId],
   );
-
-  useEffect(() => {
-    if (selectedCheckpoint && dialogRef.current) {
-      dialogRef.current.focus();
-    }
-  }, [selectedCheckpoint]);
 
   const projector = useMemo(() => {
     const allCoords: Array<[number, number]> = [];
@@ -436,81 +428,13 @@ export function FallbackCorridorMap({
         )}
       </svg>
 
-      {/* Selected checkpoint inspection card inside 2D fallback */}
       {selectedCheckpoint && (
-        <div
-          ref={dialogRef}
-          role="dialog"
-          aria-label={`Checkpoint details: ${selectedCheckpoint.label}`}
-          tabIndex={-1}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              onCloseCheckpoint?.();
-            }
-          }}
-          className="absolute right-3 bottom-3 z-20 w-[265px] rounded-xl border border-slate-200 bg-white/95 p-3 text-xs text-slate-900 shadow-lg backdrop-blur-xs focus:outline-none"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <strong className="text-[12.5px]">{selectedCheckpoint.label}</strong>
-              <span
-                className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
-                style={{ backgroundColor: selectedCheckpoint.risk_color }}
-              >
-                {selectedCheckpoint.risk_label}
-              </span>
-            </div>
-            <button
-              type="button"
-              aria-label="Close checkpoint inspection"
-              onClick={() => onCloseCheckpoint?.()}
-              className="rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:outline-none"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <p className="mt-1 text-slate-600 tabular-nums">
-            ETA: <strong>{formatEtMonthDayTime(selectedCheckpoint.eta_utc)} ET</strong> ·{" "}
-            {selectedCheckpoint.distance_miles.toFixed(0)} mi
-          </p>
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
-            <span>
-              Rain:{" "}
-              <strong>
-                {selectedCheckpoint.rain_in_hr !== null
-                  ? `${selectedCheckpoint.rain_in_hr.toFixed(2)} in/hr`
-                  : "Unknown"}
-              </strong>
-            </span>
-            <span>
-              Snow:{" "}
-              <strong>
-                {selectedCheckpoint.snow_in_hr !== null
-                  ? `${selectedCheckpoint.snow_in_hr.toFixed(2)} in/hr`
-                  : "Unknown"}
-              </strong>
-            </span>
-            <span>
-              Wind:{" "}
-              <strong>
-                {selectedCheckpoint.wind_mph !== null
-                  ? `${selectedCheckpoint.wind_dir} ${Math.round(selectedCheckpoint.wind_mph)} mph`
-                  : "Unknown"}
-              </strong>
-            </span>
-          </div>
-          {selectedCheckpoint.reasons.length > 0 && (
-            <div
-              className={`mt-2 rounded-md px-2 py-1 text-[11px] font-medium ${
-                selectedCheckpoint.load_override_applied
-                  ? "bg-amber-50 text-amber-800"
-                  : "bg-slate-100 text-slate-700"
-              }`}
-            >
-              {selectedCheckpoint.reasons.join(" · ")}
-            </div>
-          )}
+        <div className="checkpoint-card-docked">
+          <CheckpointCard
+            checkpoint={selectedCheckpoint}
+            routeCode={selectedRoute?.code}
+            onClose={onCloseCheckpoint}
+          />
         </div>
       )}
     </div>

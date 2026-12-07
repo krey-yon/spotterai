@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
 import { ChevronDown, ChevronUp, Minus, Pause, Play, Plus } from "lucide-react";
 import {
@@ -10,6 +11,7 @@ import {
   type RouteId,
   type RouteOption,
 } from "../../domain";
+import { CheckpointCard } from "./CheckpointCard";
 import { FallbackCorridorMap } from "./FallbackCorridorMap";
 
 // Free zero-key Carto Voyager GL basemap with rich blue water & soft land tones matching reference UI
@@ -115,18 +117,7 @@ function buildCheckpointsGeoJson(routes: RouteOption[], selectedRouteId: RouteId
           route_id: route.id,
           is_selected: isSelected ? 1 : 0,
           index: cp.index,
-          label: cp.label,
-          risk_level: cp.risk_level,
-          risk_label: cp.risk_label,
           risk_color: cp.risk_color,
-          eta_utc: cp.eta_utc,
-          wind_mph: cp.wind_mph,
-          wind_dir: cp.wind_dir,
-          snow_in_hr: cp.snow_in_hr,
-          rain_in_hr: cp.rain_in_hr,
-          distance_miles: cp.distance_miles,
-          load_override_applied: cp.load_override_applied,
-          reasons: JSON.stringify(cp.reasons ?? []),
         },
         geometry: {
           type: "Point",
@@ -136,49 +127,6 @@ function buildCheckpointsGeoJson(routes: RouteOption[], selectedRouteId: RouteId
     }
   }
   return { type: "FeatureCollection" as const, features };
-}
-
-function createPopupHtml(cp: {
-  label: string;
-  risk_label: string;
-  risk_color: string;
-  eta_utc: string;
-  distance_miles: number;
-  wind_mph: number | null;
-  wind_dir: string;
-  snow_in_hr: number | null;
-  rain_in_hr: number | null;
-  load_override_applied?: boolean;
-  reasons?: string[];
-}) {
-  const snowText = cp.snow_in_hr !== null ? `${cp.snow_in_hr.toFixed(2)} in/hr` : "Unknown";
-  const rainText = cp.rain_in_hr !== null ? `${cp.rain_in_hr.toFixed(2)} in/hr` : "Unknown";
-  const windText =
-    cp.wind_mph !== null ? `${cp.wind_dir} ${Math.round(cp.wind_mph)} mph` : "Unknown";
-  const reasonsHtml =
-    cp.reasons && cp.reasons.length > 0
-      ? `<div style="margin-top:6px;padding:4px 7px;border-radius:6px;background:${
-          cp.load_override_applied ? "#FEF3C7" : "#F1F5F9"
-        };color:${cp.load_override_applied ? "#92400E" : "#334155"};font-size:11px;font-weight:500;">${cp.reasons.join(" · ")}</div>`
-      : "";
-
-  return `
-    <div role="dialog" aria-label="Checkpoint details: ${cp.label}" style="min-width:235px;max-width:300px;font-size:12px;line-height:1.4;color:#0f172a;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-right:22px;">
-        <strong style="font-size:12.5px;">${cp.label}</strong>
-        <span style="background:${cp.risk_color};color:#fff;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;">${cp.risk_label}</span>
-      </div>
-      <div style="color:#475569;margin-bottom:4px;">
-        ETA: <strong>${formatEtMonthDayTime(cp.eta_utc)} ET</strong> · ${cp.distance_miles.toFixed(0)} mi
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;font-variant-numeric:tabular-nums;">
-        <span>Rain: <strong>${rainText}</strong></span>
-        <span>Snow: <strong>${snowText}</strong></span>
-        <span>Wind: <strong>${windText}</strong></span>
-      </div>
-      ${reasonsHtml}
-    </div>
-  `;
 }
 
 export function RouteMap({
@@ -198,8 +146,7 @@ export function RouteMap({
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const popupRef = useRef<maplibregl.Popup | null>(null);
-  const suppressPopupCloseRef = useRef(false);
+  const [popupContent, setPopupContent] = useState<HTMLElement | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [legendOpen, setLegendOpen] = useState(() => window.innerWidth > 480);
@@ -440,7 +387,6 @@ export function RouteMap({
           const feat = e.features?.[0];
           if (!feat || feat.geometry.type !== "Point") return;
           const props = feat.properties as Record<string, unknown>;
-          const coords = feat.geometry.coordinates as [number, number];
           const rawRouteId = String(props.route_id ?? "");
           const routeId = rawRouteId ? asRouteId(rawRouteId) : null;
           const idx = Number(props.index);
@@ -454,50 +400,6 @@ export function RouteMap({
           if (cp) {
             callbacksRef.current.onSelectCheckpoint(cp);
           }
-
-          let parsedReasons: string[] = [];
-          try {
-            parsedReasons = JSON.parse(String(props.reasons ?? "[]")) as string[];
-          } catch {
-            parsedReasons = [];
-          }
-
-          suppressPopupCloseRef.current = true;
-          popupRef.current?.remove();
-          suppressPopupCloseRef.current = false;
-          const nextPopup = new maplibregl.Popup({ offset: 12 })
-            .setLngLat(coords)
-            .setHTML(
-              createPopupHtml({
-                label: String(props.label ?? ""),
-                risk_label: String(props.risk_label ?? "Low"),
-                risk_color: String(props.risk_color ?? "#3B6EF6"),
-                eta_utc: String(props.eta_utc ?? ""),
-                distance_miles: Number(props.distance_miles ?? 0),
-                wind_mph:
-                  props.wind_mph === null || props.wind_mph === undefined
-                    ? null
-                    : Number(props.wind_mph),
-                wind_dir: String(props.wind_dir ?? "W"),
-                snow_in_hr:
-                  props.snow_in_hr === null || props.snow_in_hr === undefined
-                    ? null
-                    : Number(props.snow_in_hr),
-                rain_in_hr:
-                  props.rain_in_hr === null || props.rain_in_hr === undefined
-                    ? null
-                    : Number(props.rain_in_hr),
-                load_override_applied: Boolean(props.load_override_applied),
-                reasons: parsedReasons,
-              }),
-            );
-          nextPopup.on("close", () => {
-            if (!suppressPopupCloseRef.current) {
-              callbacksRef.current.onCloseCheckpoint?.();
-            }
-          });
-          nextPopup.addTo(map);
-          popupRef.current = nextPopup;
         });
 
         map.on("mouseenter", "checkpoints-circle", () => {
@@ -520,7 +422,6 @@ export function RouteMap({
       canvas.removeEventListener("webglcontextlost", handleContextLost);
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
-      popupRef.current?.remove();
       try {
         map.remove();
       } catch {
@@ -778,15 +679,12 @@ export function RouteMap({
     return () => window.cancelAnimationFrame(rafId);
   }, [mapReady, webglFallback, selectedRoute?.id]);
 
-  // Fit bounds when route set changes & clear stale popups
+  // Fit bounds when the route set changes.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || webglFallback || routes.length === 0) return;
 
     try {
-      popupRef.current?.remove();
-      popupRef.current = null;
-
       const bounds = new maplibregl.LngLatBounds();
       let count = 0;
       for (const r of routes) {
@@ -813,58 +711,68 @@ export function RouteMap({
     }
   }, [routes, mapReady, webglFallback]);
 
-  // Open/close MapLibre popup & support Escape dismissal when checkpoint selection changes
+  const closeCheckpoint = () => callbacksRef.current.onCloseCheckpoint?.();
+
   useEffect(() => {
-    if (!selectedCheckpoint) {
-      if (popupRef.current) {
-        suppressPopupCloseRef.current = true;
-        popupRef.current.remove();
-        suppressPopupCloseRef.current = false;
-        popupRef.current = null;
-      }
-      return;
-    }
+    if (!selectedCheckpoint) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
-        if (popupRef.current) {
-          suppressPopupCloseRef.current = true;
-          popupRef.current.remove();
-          suppressPopupCloseRef.current = false;
-          popupRef.current = null;
-        }
         callbacksRef.current.onCloseCheckpoint?.();
       }
     };
     document.addEventListener("keydown", onKeyDown);
-
-    const map = mapRef.current;
-    if (map && mapReady && !webglFallback) {
-      try {
-        suppressPopupCloseRef.current = true;
-        popupRef.current?.remove();
-        suppressPopupCloseRef.current = false;
-        const nextPopup = new maplibregl.Popup({ offset: 12 })
-          .setLngLat([selectedCheckpoint.lng, selectedCheckpoint.lat])
-          .setHTML(createPopupHtml(selectedCheckpoint));
-        nextPopup.on("close", () => {
-          if (!suppressPopupCloseRef.current) {
-            callbacksRef.current.onCloseCheckpoint?.();
-          }
-        });
-        nextPopup.addTo(map);
-        popupRef.current = nextPopup;
-        map.easeTo({
-          center: [selectedCheckpoint.lng, selectedCheckpoint.lat],
-          duration: 350,
-        });
-      } catch {
-        // Ignore transient map teardown state
-      }
-    }
-
     return () => document.removeEventListener("keydown", onKeyDown);
+  }, [selectedCheckpoint]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!selectedCheckpoint || !map || !mapReady || webglFallback) return;
+
+    const content = document.createElement("div");
+    const center: [number, number] = [selectedCheckpoint.lng, selectedCheckpoint.lat];
+    const onClose = () => callbacksRef.current.onCloseCheckpoint?.();
+    const popup = new maplibregl.Popup({
+      anchor: "bottom",
+      offset: 12,
+      className: "checkpoint-map-popup",
+      closeButton: false,
+      closeOnClick: false,
+      focusAfterOpen: false,
+      maxWidth: "none",
+    }).setLngLat(center).setDOMContent(content);
+    const position = (duration: number) => {
+      const { clientHeight, clientWidth } = map.getContainer();
+      const compact = clientHeight < 400;
+      content.style.setProperty("--checkpoint-width", `${Math.max(0, clientWidth - 24)}px`);
+      content.style.setProperty("--checkpoint-height", `${Math.floor(clientHeight * (compact ? 0.83 : 0.62))}px`);
+      map.easeTo({
+        center,
+        offset: [0, Math.round(clientHeight * (compact ? 0.42 : 0.27))],
+        duration,
+      });
+    };
+
+    const onMapClick = ({ point }: maplibregl.MapMouseEvent) => {
+      if (map.queryRenderedFeatures(point, { layers: ["checkpoints-circle"] }).length === 0) {
+        popup.remove();
+      }
+    };
+    popup.on("close", onClose);
+    popup.addTo(map);
+    setPopupContent(content);
+    position(350);
+    const onResize = () => position(0);
+    map.on("resize", onResize);
+    map.on("click", onMapClick);
+
+    return () => {
+      map.off("resize", onResize);
+      map.off("click", onMapClick);
+      popup.off("close", onClose);
+      popup.remove();
+    };
   }, [selectedCheckpoint, mapReady, webglFallback]);
 
   return (
@@ -955,6 +863,15 @@ export function RouteMap({
           ) : (
             <div ref={containerRef} className="h-full w-full" />
           )}
+          {!webglFallback && selectedCheckpoint && popupContent &&
+            createPortal(
+              <CheckpointCard
+                checkpoint={selectedCheckpoint}
+                routeCode={selectedRoute?.code}
+                onClose={closeCheckpoint}
+              />,
+              popupContent,
+            )}
         </div>
 
         {/* Left floating zoom controls (WebGL mode only) */}

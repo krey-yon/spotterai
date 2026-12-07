@@ -64,19 +64,201 @@ body {
   display: none;
 }
 
-/* Custom MapLibre popup styling */
-.maplibregl-popup-content {
-  border-radius: 10px;
-  padding: 12px 28px 10px 12px;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.16), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
-  border: 1px solid #e2e8f0;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+.checkpoint-map-popup {
+  z-index: 12;
+  font: inherit;
 }
 
-.maplibregl-popup-close-button {
+.checkpoint-map-popup .maplibregl-popup-content {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.checkpoint-card-docked {
+  position: absolute;
+  z-index: 20;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+}
+
+.checkpoint-card {
+  display: flex;
+  flex-direction: column;
+  width: min(320px, var(--checkpoint-width, 100vw));
+  min-width: 0;
+  max-height: var(--checkpoint-height, none);
+  overflow: hidden;
+  border: 1px solid var(--rw-border);
+  border-radius: 13px;
+  background: var(--rw-surface);
+  box-shadow: 0 12px 32px -12px rgb(15 23 42 / 42%), 0 2px 6px rgb(15 23 42 / 10%);
+  color: var(--rw-text);
+  line-height: 1.35;
+}
+
+.checkpoint-card-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px 1px 14px;
+}
+
+.checkpoint-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.checkpoint-card-route,
+.checkpoint-card-risk {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--rw-bg);
+}
+
+.checkpoint-card-risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: color-mix(in srgb, var(--checkpoint-risk) 12%, white);
+  color: color-mix(in srgb, var(--checkpoint-risk) 45%, var(--rw-text));
+}
+
+.checkpoint-card-risk::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--checkpoint-risk);
+  content: "";
+}
+
+.checkpoint-card-close {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--rw-muted);
+  cursor: pointer;
+}
+
+.checkpoint-card-close:hover {
+  background: var(--rw-bg);
+  color: var(--rw-text);
+}
+
+.checkpoint-card-close:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--rw-brand);
+}
+
+.checkpoint-card-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px 13px;
+}
+
+.checkpoint-card-body h2 {
+  margin: 0 0 9px;
+  overflow-wrap: anywhere;
   font-size: 16px;
-  color: #64748b;
-  padding: 4px 8px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.checkpoint-card-meta,
+.checkpoint-card-weather {
+  display: grid;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkpoint-card-meta {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.checkpoint-card-meta dt,
+.checkpoint-card-weather dt {
+  color: var(--rw-subtle);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.checkpoint-card-meta dd {
+  margin: 2px 0 0;
+  font-weight: 650;
+}
+
+.checkpoint-card-weather {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--rw-border);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.checkpoint-card-weather > div {
+  padding: 7px 8px;
+}
+
+.checkpoint-card-weather > div + div {
+  border-left: 1px solid var(--rw-border);
+}
+
+.checkpoint-card-weather dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.checkpoint-card-weather dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.checkpoint-card-weather small {
+  display: block;
+  color: var(--rw-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.checkpoint-card-reasons {
+  margin-top: 10px;
+  border-left: 2px solid var(--checkpoint-risk);
+  padding-left: 8px;
+  color: var(--rw-muted);
+  font-size: 12px;
+}
+
+.checkpoint-card-reasons h3 {
+  margin: 0;
+  color: var(--rw-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.checkpoint-card-reasons ul {
+  margin: 3px 0 0;
+  padding-left: 14px;
+  list-style: disc;
+}
+
+.checkpoint-card-reasons li + li {
+  margin-top: 2px;
 }
 
 /* Clean custom range slider matching reference UI */
