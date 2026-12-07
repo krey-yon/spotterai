@@ -149,28 +149,30 @@ export function LocationCombobox({
   }, []);
 
   const matchingHubs = useMemo(() => {
-    if (!trimmed) return POPULAR_FREIGHT_HUBS;
+    if (!trimmed) return [];
     const q = trimmed.toLowerCase();
-    return POPULAR_FREIGHT_HUBS.filter(
-      (hub) =>
-        hub.label.toLowerCase().includes(q) ||
-        (hub.subtitle?.toLowerCase().includes(q) ?? false),
+    const prefix = POPULAR_FREIGHT_HUBS.filter((hub) =>
+      hub.label.toLowerCase().startsWith(q),
     );
+    const partial = POPULAR_FREIGHT_HUBS.filter(
+      (hub) =>
+        !hub.label.toLowerCase().startsWith(q) &&
+        hub.label.toLowerCase().includes(q),
+    );
+    return [...prefix, ...partial];
   }, [trimmed]);
 
   const modeView = useMemo(() => {
     if (!trimmed || verified) {
       return {
-        kind: "hubs" as const,
-        header: "Popular freight hubs",
-        options: POPULAR_FREIGHT_HUBS,
+        kind: "idle" as const,
+        options: [] as GeocodeResult[],
         highlightMatch: false,
       };
     }
     if (trimmed.length === 1) {
       return {
         kind: "short" as const,
-        header: matchingHubs.length > 0 ? "Popular freight hubs" : undefined,
         options: matchingHubs,
         highlightMatch: true,
       };
@@ -178,7 +180,6 @@ export function LocationCombobox({
     if (searchError) {
       return {
         kind: "error" as const,
-        header: matchingHubs.length > 0 ? "Popular freight hubs" : undefined,
         options: matchingHubs,
         highlightMatch: true,
       };
@@ -186,7 +187,6 @@ export function LocationCombobox({
     if (results.length > 0) {
       return {
         kind: "results" as const,
-        header: "Matching locations",
         options: results,
         highlightMatch: true,
       };
@@ -194,7 +194,6 @@ export function LocationCombobox({
     if (searching) {
       return {
         kind: "searching" as const,
-        header: undefined,
         options: [] as GeocodeResult[],
         highlightMatch: false,
       };
@@ -202,20 +201,23 @@ export function LocationCombobox({
     if (hasSearched) {
       return {
         kind: "empty" as const,
-        header: undefined,
         options: [] as GeocodeResult[],
         highlightMatch: false,
       };
     }
     return {
       kind: "searching" as const,
-      header: undefined,
       options: [] as GeocodeResult[],
       highlightMatch: false,
     };
   }, [trimmed, verified, matchingHubs, searchError, results, searching, hasSearched]);
 
   const visibleOptions = modeView.options;
+  const showDropdown =
+    isOpen &&
+    !verified &&
+    trimmed.length >= 1 &&
+    (trimmed.length >= 2 || visibleOptions.length > 0);
 
   useEffect(() => {
     setActiveIndex(-1);
@@ -245,9 +247,11 @@ export function LocationCombobox({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      if (!isOpen) {
-        setIsOpen(true);
-        setActiveIndex(visibleOptions.length > 0 ? 0 : -1);
+      if (!showDropdown) {
+        if (!verified && trimmed.length >= 1) {
+          setIsOpen(true);
+          setActiveIndex(visibleOptions.length > 0 ? 0 : -1);
+        }
         return;
       }
       if (visibleOptions.length > 0) {
@@ -258,9 +262,11 @@ export function LocationCombobox({
 
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      if (!isOpen) {
-        setIsOpen(true);
-        setActiveIndex(visibleOptions.length > 0 ? visibleOptions.length - 1 : -1);
+      if (!showDropdown) {
+        if (!verified && trimmed.length >= 1) {
+          setIsOpen(true);
+          setActiveIndex(visibleOptions.length > 0 ? visibleOptions.length - 1 : -1);
+        }
         return;
       }
       if (visibleOptions.length > 0) {
@@ -269,7 +275,7 @@ export function LocationCombobox({
       return;
     }
 
-    if (e.key === "Enter" && isOpen && visibleOptions.length > 0) {
+    if (e.key === "Enter" && showDropdown && visibleOptions.length > 0) {
       e.preventDefault();
       const chosen = visibleOptions[activeIndex >= 0 ? activeIndex : 0];
       if (chosen) {
@@ -278,7 +284,7 @@ export function LocationCombobox({
       return;
     }
 
-    if (e.key === "Escape" && isOpen) {
+    if (e.key === "Escape" && showDropdown) {
       e.preventDefault();
       setIsOpen(false);
       setActiveIndex(-1);
@@ -293,7 +299,7 @@ export function LocationCombobox({
 
   const listboxId = `${id}-listbox`;
   const activeOptionId =
-    isOpen && activeIndex >= 0 && activeIndex < visibleOptions.length
+    showDropdown && activeIndex >= 0 && activeIndex < visibleOptions.length
       ? `${id}-option-${activeIndex}`
       : undefined;
 
@@ -332,7 +338,7 @@ export function LocationCombobox({
           type="text"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={isOpen}
+          aria-expanded={showDropdown}
           aria-controls={listboxId}
           aria-activedescendant={activeOptionId}
           aria-invalid={Boolean(error)}
@@ -386,34 +392,28 @@ export function LocationCombobox({
         )}
       </div>
 
-      {isOpen && (
+      {showDropdown && (
         <div
           id={listboxId}
           role="listbox"
           aria-label={`${label} suggestions`}
-          className="absolute top-full left-0 z-40 mt-1 w-full min-w-[260px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+          className="absolute top-full left-0 z-40 mt-2 min-w-full w-max max-w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-xl shadow-slate-900/10"
         >
-          {modeView.header && (
-            <div className="border-b border-slate-100 bg-slate-50/80 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
-              {modeView.header}
-            </div>
-          )}
-
           {modeView.kind === "error" && (
-            <div className="border-b border-amber-100 bg-amber-50/70 px-3 py-1.5 text-[11.5px] font-medium text-amber-800">
-              Location search unavailable — showing matching hubs
+            <div className="mb-1 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+              Location search unavailable
             </div>
           )}
 
           {modeView.kind === "searching" && visibleOptions.length === 0 && (
-            <div className="flex items-center gap-2 px-3 py-3 text-xs text-slate-600">
+            <div className="flex items-center gap-2 px-3.5 py-3 text-xs text-slate-600">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1D5FD1]" aria-hidden="true" />
-              <span>Searching locations...</span>
+              <span>Searching...</span>
             </div>
           )}
 
           {modeView.kind === "empty" && (
-            <div className="px-3 py-3">
+            <div className="px-3.5 py-3">
               <p className="text-xs font-medium text-slate-800">
                 No locations found for “{trimmed}”
               </p>
@@ -424,7 +424,7 @@ export function LocationCombobox({
           )}
 
           {visibleOptions.length > 0 && (
-            <ul role="presentation" className="max-h-60 overflow-auto py-1">
+            <ul role="presentation" className="max-h-72 space-y-0.5 overflow-y-auto">
               {visibleOptions.map((item, idx) => {
                 const active = idx === activeIndex;
                 const selected = isSelectedOption(item);
@@ -437,6 +437,7 @@ export function LocationCombobox({
                       id={`${id}-option-${idx}`}
                       type="button"
                       role="option"
+                      aria-label={item.subtitle ? `${item.label}, ${item.subtitle}` : item.label}
                       aria-selected={selected}
                       onMouseEnter={() => setActiveIndex(idx)}
                       onMouseDown={(e) => {
@@ -451,7 +452,7 @@ export function LocationCombobox({
                         }
                         handleSelect(item);
                       }}
-                      className={`flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors ${
+                      className={`flex h-auto min-h-0 w-full items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-left transition-colors ${
                         active
                           ? "bg-blue-50/90 text-[#1D5FD1]"
                           : "text-slate-800 hover:bg-slate-50"
@@ -465,7 +466,7 @@ export function LocationCombobox({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-medium text-slate-900">
+                          <span className="truncate text-[13px] font-medium leading-snug text-slate-900">
                             {renderHighlightedLabel(
                               item.label,
                               trimmed,
@@ -479,7 +480,7 @@ export function LocationCombobox({
                                 aria-hidden="true"
                               />
                             )}
-                            {item.place_type && (
+                            {item.place_type && item.place_type !== "Hub" && (
                               <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                                 {item.place_type}
                               </span>
@@ -487,7 +488,7 @@ export function LocationCombobox({
                           </div>
                         </div>
                         {item.subtitle && (
-                          <p className="truncate text-[11.5px] text-slate-500">
+                          <p className="mt-0.5 truncate text-[11.5px] leading-snug text-slate-500">
                             {item.subtitle}
                           </p>
                         )}
@@ -497,18 +498,6 @@ export function LocationCombobox({
                 );
               })}
             </ul>
-          )}
-
-          {modeView.kind === "short" && (
-            <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-1.5 text-[11px] text-slate-500">
-              Keep typing to search all cities
-            </div>
-          )}
-
-          {visibleOptions.length > 0 && modeView.kind !== "short" && (
-            <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-1 text-[11px] text-slate-500">
-              ↑↓ navigate · Enter select · Esc close
-            </div>
           )}
         </div>
       )}

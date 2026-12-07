@@ -435,7 +435,7 @@ input[type="range"].rw-slider {
 }
 
 @media (max-width: 480px) {
-  .route-form :is(input, button),
+  .route-form :is(input, button:not([role="option"])),
   .route-form [role="group"] {
     min-height: 40px;
   }
@@ -460,39 +460,16 @@ input[type="range"].rw-slider {
   }
 }
 
-.dashboard-header {
-  padding-block: 5px;
-}
-
 @media (min-width: 1000px) {
-  .dashboard-header {
-    padding-block: 4px;
-  }
-
-  .dashboard-header h1 {
-    font-size: 16px;
-  }
-
-  .dashboard-header button[aria-expanded] {
-    gap: 4px;
-    padding: 2px 8px;
-    font-size: 10px;
-  }
-
-  .dashboard-header .dashboard-logo {
-    width: 25px;
-    height: 25px;
-  }
-
   .checkpoint-panel .dashboard-icon-button {
     height: 22px;
   }
 
   .route-form {
-    padding-block: 4px 6px;
+    padding-block: 8px 9px;
   }
 
-  .route-form :is(input, button, .route-form-interval) {
+  .route-form :is(input, button:not([role="option"]), .route-form-interval) {
     height: 29px;
   }
 

@@ -139,7 +139,7 @@ export function ControlBar({
     <form
       onSubmit={handleFormSubmit}
       noValidate
-      className="border-b border-slate-200/80 bg-[#F8FAFC]"
+      className="border-b border-slate-200/80 bg-white"
     >
       <div className="dashboard-shell route-form py-2.5">
         {/* Origin + Swap + Destination */}

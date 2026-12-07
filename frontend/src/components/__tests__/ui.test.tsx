@@ -6,6 +6,7 @@ import { MapErrorBoundary } from "../MapErrorBoundary";
 import { RecommendationBanner } from "../RecommendationBanner";
 import { RouteComparisonTable } from "../RouteComparisonTable";
 import { RouteMap } from "../RouteMap";
+import { TopBar } from "../TopBar";
 import type { RouteOption } from "../../types/routing";
 
 const MOCK_ROUTES: RouteOption[] = [
@@ -431,7 +432,7 @@ describe("Route Weather UI components", () => {
       expect(onSubmit).not.toHaveBeenCalled();
     });
 
-    it("shows Popular Freight Hubs on empty focus and selects verified coordinates on click", () => {
+    it("does not show Popular Freight Hubs on empty focus and opens dynamic suggestions when typing", () => {
       const onOriginChange = vi.fn();
       render(
         <ControlBar
@@ -454,7 +455,15 @@ describe("Route Weather UI components", () => {
       const originInput = screen.getByRole("combobox", { name: /Origin/i });
       fireEvent.focus(originInput);
 
-      expect(screen.getByText(/Popular freight hubs/i)).toBeInTheDocument();
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Popular freight hubs/i)).not.toBeInTheDocument();
+
+      fireEvent.change(originInput, { target: { value: "C" } });
+
+      expect(screen.getByRole("listbox", { name: /Origin suggestions/i })).toBeInTheDocument();
+      expect(screen.queryByText(/Popular freight hubs/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/navigate · Enter select/i)).not.toBeInTheDocument();
+
       const chicagoOption = screen.getByRole("option", { name: /Chicago, IL/i });
       fireEvent.click(chicagoOption);
 
@@ -613,6 +622,29 @@ describe("Route Weather UI components", () => {
       const viewBtn = screen.getByRole("button", { name: /View R1/i });
       fireEvent.click(viewBtn);
       expect(onSelectRecommended).toHaveBeenCalledTimes(1);
+    });
+
+    it("renders TopBar as a Floating Action Button without header logo/title and switches modes/lanes", () => {
+      const onSelectMode = vi.fn();
+      const onSelectLane = vi.fn();
+      render(
+        <TopBar mode="demo" onSelectMode={onSelectMode} onSelectLane={onSelectLane} />,
+      );
+
+      expect(screen.queryByRole("heading", { name: /Route Weather/i })).not.toBeInTheDocument();
+
+      const fabTrigger = screen.getByRole("button", { name: /Demo replay/i });
+      fireEvent.click(fabTrigger);
+
+      const menu = screen.getByRole("menu");
+      expect(menu).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /Live API/i }));
+      expect(onSelectMode).toHaveBeenCalledWith("live");
+
+      fireEvent.click(fabTrigger);
+      fireEvent.click(screen.getByRole("menuitem", { name: /Champaign, IL → Chicago, IL/i }));
+      expect(onSelectLane).toHaveBeenCalledTimes(1);
     });
   });
 });
