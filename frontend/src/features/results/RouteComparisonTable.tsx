@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Calendar,
   CheckCircle2,
+  Clock,
+  CloudLightning,
   HelpCircle,
   Loader2,
   ShieldCheck,
@@ -21,6 +24,27 @@ import { RouteComparisonSkeleton } from "./DashboardSkeletons";
 
 type SortColumn = "recommended" | "distance" | "severe" | "high" | "duration";
 type SortDirection = "asc" | "desc";
+
+function RoadIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4.5 2.5 2 13.5" />
+      <path d="M11.5 2.5 14 13.5" />
+      <path d="M8 3.2v1.8" />
+      <path d="M8 7.3v1.8" />
+      <path d="M8 11.4v1.8" />
+    </svg>
+  );
+}
 
 function TextSwap({ text, className }: { text: string; className?: string }) {
   const [displayed, setDisplayed] = useState(text);
@@ -158,9 +182,9 @@ export function RouteComparisonTable({
   const SortIcon = ({ col }: { col: SortColumn }) => {
     if (sortCol !== col) return null;
     return sortDir === "asc" ? (
-      <ArrowUp className="h-3 w-3 text-[#1D5FD1]" />
+      <ArrowUp className="h-3 w-3 shrink-0 text-[#1D5FD1]" />
     ) : (
-      <ArrowDown className="h-3 w-3 text-[#1D5FD1]" />
+      <ArrowDown className="h-3 w-3 shrink-0 text-[#1D5FD1]" />
     );
   };
 
@@ -175,11 +199,11 @@ export function RouteComparisonTable({
   const isUnknown = recommendation?.severity_status === "unknown";
   const isOptimal = recommendation?.severity_status === "optimal";
 
-  const statusHeaderClasses = isDanger
-    ? "border-b border-red-200/80 bg-red-50/75"
+  const bannerClasses = isDanger
+    ? "border-red-200/80 bg-red-50/75"
     : isUnknown
-      ? "border-b border-amber-200/80 bg-amber-50/75"
-      : "border-b border-emerald-200/70 bg-emerald-50/65";
+      ? "border-amber-200/80 bg-amber-50/75"
+      : "border-emerald-200/80 bg-[#F0FDF7]";
 
   const iconBadgeClasses = isDanger
     ? "bg-red-100/90 text-red-600"
@@ -205,29 +229,143 @@ export function RouteComparisonTable({
   const ariaSortFor = (col: SortColumn): "ascending" | "descending" | "none" =>
     sortCol === col ? (sortDir === "asc" ? "ascending" : "descending") : "none";
 
+  const selectedColIdx = sortedRoutes.findIndex((r) => r.id === selectedRouteId);
+
+  const routeDerived = sortedRoutes.map((route) => {
+    const lastCp = route.checkpoints[route.checkpoints.length - 1];
+    const depRef = departureUtc ?? route.checkpoints[0]?.eta_utc;
+    const etaLabel = lastCp
+      ? `${formatEtCheckpointTime(lastCp.eta_utc, depRef, false)} ET`
+      : "—";
+    const durLabel = formatDuration(route.duration_seconds);
+    const loadRuleCount =
+      route.summary.load_override_count ??
+      route.checkpoints.filter((c) => c.load_override_applied).length;
+    const severeMi = Math.round(route.summary.severe_miles);
+    const highMi = Math.round(route.summary.high_miles);
+    const unknownMi = Math.round(route.summary.unknown_miles ?? 0);
+    const coveragePct =
+      route.summary.coverage !== undefined
+        ? Math.round(route.summary.coverage * 100)
+        : 100;
+    const isIncomplete = Boolean(route.summary.is_incomplete || unknownMi > 0);
+    const isZeroCovered = isIncomplete && coveragePct === 0;
+    const extraDetour =
+      fastestRoute &&
+      route.id !== fastestRoute.id &&
+      fastestRoute.distance_miles > 0 &&
+      route.distance_miles > fastestRoute.distance_miles * 1.5
+        ? Math.round(route.distance_miles - fastestRoute.distance_miles)
+        : 0;
+
+    return {
+      route,
+      selected: route.id === selectedRouteId,
+      durLabel,
+      etaLabel,
+      loadRuleCount,
+      severeMi,
+      highMi,
+      unknownMi,
+      coveragePct,
+      isIncomplete,
+      isZeroCovered,
+      extraDetour,
+    };
+  });
+
+  const metricRows: Array<{
+    key: string;
+    label: string;
+    sortKey: SortColumn;
+    icon: ReactNode;
+    renderValue: (item: (typeof routeDerived)[number]) => {
+      text: string;
+      title?: string;
+      toneClass?: string;
+    };
+  }> = [
+    {
+      key: "drive-time",
+      label: "Drive time",
+      sortKey: "duration",
+      icon: <Clock className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />,
+      renderValue: (item) => ({ text: item.durLabel }),
+    },
+    {
+      key: "arrival-et",
+      label: "Arrival ET",
+      sortKey: "duration",
+      icon: <Calendar className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />,
+      renderValue: (item) => ({ text: item.etaLabel }),
+    },
+    {
+      key: "distance",
+      label: "Distance",
+      sortKey: "distance",
+      icon: <RoadIcon className="h-4 w-4 shrink-0 text-slate-600" />,
+      renderValue: (item) => ({ text: `${Math.round(item.route.distance_miles)} mi` }),
+    },
+    {
+      key: "severe-miles",
+      label: "Severe miles",
+      sortKey: "severe",
+      icon: <CloudLightning className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />,
+      renderValue: (item) => ({
+        text: item.isZeroCovered
+          ? "—"
+          : item.isIncomplete && item.severeMi === 0
+            ? `${item.severeMi} mi*`
+            : `${item.severeMi} mi`,
+        title: item.isIncomplete
+          ? `Measured only within ${item.coveragePct}% forecast coverage (${item.unknownMi} mi unmeasured)`
+          : undefined,
+        toneClass: item.severeMi > 0 ? "font-bold text-[#C93B3B]" : undefined,
+      }),
+    },
+    {
+      key: "high-miles",
+      label: "High miles",
+      sortKey: "high",
+      icon: <AlertTriangle className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />,
+      renderValue: (item) => ({
+        text: item.isZeroCovered
+          ? "—"
+          : item.isIncomplete && item.highMi === 0
+            ? `${item.highMi} mi*`
+            : `${item.highMi} mi`,
+        title: item.isIncomplete
+          ? `Measured only within ${item.coveragePct}% forecast coverage (${item.unknownMi} mi unmeasured)`
+          : undefined,
+        toneClass: item.highMi > 0 ? "font-bold text-[#7E22CE]" : undefined,
+      }),
+    },
+  ];
+
   return (
     <section
       aria-label="Route comparison"
-      className="dashboard-panel comparison-panel overflow-hidden"
+      className="comparison-panel flex flex-col gap-2"
     >
+      {/* Top recommendation banner card */}
       <div
         role="status"
         aria-live="polite"
-        className={`flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 ${statusHeaderClasses}`}
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-2 shadow-2xs ${bannerClasses}`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconBadgeClasses}`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${iconBadgeClasses}`}
             aria-hidden="true"
           >
             {isDanger ? (
-              <AlertTriangle className="h-4.5 w-4.5" strokeWidth={2.1} />
+              <AlertTriangle className="h-4 w-4" strokeWidth={2.1} />
             ) : isUnknown ? (
-              <HelpCircle className="h-4.5 w-4.5" strokeWidth={2.1} />
+              <HelpCircle className="h-4 w-4" strokeWidth={2.1} />
             ) : isOptimal ? (
-              <CheckCircle2 className="h-4.5 w-4.5" strokeWidth={2.1} />
+              <CheckCircle2 className="h-4 w-4" strokeWidth={2.1} />
             ) : (
-              <ShieldCheck className="h-4.5 w-4.5" strokeWidth={2.1} />
+              <ShieldCheck className="h-4 w-4" strokeWidth={2.1} />
             )}
           </div>
 
@@ -241,11 +379,11 @@ export function RouteComparisonTable({
                   {recommendation.recommended_code}
                 </span>
               )}
-              <p className="text-[14.5px] font-bold leading-snug tracking-[-0.01em] text-slate-900">
+              <p className="text-[13.5px] font-bold leading-snug tracking-[-0.01em] text-slate-900">
                 <TextSwap text={recommendation?.headline ?? `${routes.length} routes`} />
               </p>
             </div>
-            <p className="mt-0.5 truncate text-xs leading-snug text-slate-600 tabular-nums">
+            <p className="mt-0.5 truncate text-[11px] leading-tight text-slate-600 tabular-nums">
               {plainContext}
             </p>
           </div>
@@ -287,283 +425,226 @@ export function RouteComparisonTable({
         </div>
       </div>
 
-      {hasFormErrors ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-800"
-        >
-          <span>Showing last valid trip — fix invalid inputs above before recalculating.</span>
-        </div>
-      ) : (
-        isStale &&
-        !loading && (
+      {/* Transposed Route Comparison Matrix Card */}
+      <div className="dashboard-panel comparison-matrix-card overflow-hidden">
+        {hasFormErrors ? (
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900"
+            className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-800"
           >
-            <span>Inputs changed — click Calculate Routes to update.</span>
+            <span>Showing last valid trip — fix invalid inputs above before recalculating.</span>
           </div>
-        )
-      )}
-
-      {loading && routes.length > 0 && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/80 px-3.5 py-1.5 text-xs font-medium text-[#1D5FD1]"
-        >
-          <span className="flex items-center gap-2">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            <span>Updating routes...</span>
-          </span>
-          {onCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="rounded border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#1D5FD1] hover:bg-blue-50"
+        ) : (
+          isStale &&
+          !loading && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900"
             >
-              Cancel
-            </button>
-          )}
-        </div>
-      )}
+              <span>Inputs changed — click Calculate Routes to update.</span>
+            </div>
+          )
+        )}
 
-      <div
-        role="region"
-        aria-label="Route metrics"
-        tabIndex={0}
-        onAnimationEnd={() => setRevealing(false)}
-        className={`overflow-x-auto transition-opacity focus:outline-none ${
-          hasFormErrors
-            ? "opacity-55"
-            : loading && routes.length > 0
-              ? "opacity-65"
-              : ""
-        }${revealing ? " t-skeleton-reveal" : ""}`}
-      >
-        <table className="dashboard-table comparison-table">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-700">
-              <th scope="col" className="w-7 py-2 pl-4 pr-1.5">#</th>
-              <th scope="col" className="px-1.5 py-2">Route</th>
-              <th scope="col" aria-sort={ariaSortFor("distance")} className="text-right">
-                <button type="button" onClick={() => toggleSort("distance")} className="table-sort focus:outline-none">
-                  Distance <SortIcon col="distance" />
-                </button>
-              </th>
-              <th
-                scope="col"
-                aria-sort={ariaSortFor("severe")}
-                className="whitespace-nowrap px-1.5 py-2 text-right"
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleSort("severe")}
-                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus:outline-none ${
-                    sortCol === "severe" ? "font-bold text-[#1D5FD1]" : ""
-                  }`}
-                >
-                  <span>Severe</span>
-                  <SortIcon col="severe" />
-                </button>
-              </th>
-              <th
-                scope="col"
-                aria-sort={ariaSortFor("high")}
-                className="whitespace-nowrap px-1.5 py-2 text-right"
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleSort("high")}
-                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus:outline-none ${
-                    sortCol === "high" ? "font-bold text-[#1D5FD1]" : ""
-                  }`}
-                >
-                  <span>High</span>
-                  <SortIcon col="high" />
-                </button>
-              </th>
-              <th
-                scope="col"
-                aria-sort={ariaSortFor("duration")}
-                className="whitespace-nowrap py-2 pl-1.5 pr-4 text-right"
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleSort("duration")}
-                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus:outline-none ${
-                    sortCol === "duration" ? "font-bold text-[#1D5FD1]" : ""
-                  }`}
-                >
-                  <span>Arrival</span>
-                  <SortIcon col="duration" />
-                </button>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {!routes.length && (
-              <tr>
-                <td colSpan={6} className="text-slate-600">
-                  {errorMessage || "Enter an origin and destination to compare routes."}
-                </td>
-              </tr>
-            )}
-            {sortedRoutes.map((route) => {
-              const selected = route.id === selectedRouteId;
-              const lastCp = route.checkpoints[route.checkpoints.length - 1];
-              const depRef = departureUtc ?? route.checkpoints[0]?.eta_utc;
-              const etaLabel = lastCp
-                ? `${formatEtCheckpointTime(lastCp.eta_utc, depRef, false)} ET`
-                : "—";
-              const durLabel = formatDuration(route.duration_seconds);
-              const loadRuleCount =
-                route.summary.load_override_count ??
-                route.checkpoints.filter((c) => c.load_override_applied).length;
-              const severeMi = Math.round(route.summary.severe_miles);
-              const highMi = Math.round(route.summary.high_miles);
-              const unknownMi = Math.round(route.summary.unknown_miles ?? 0);
-              const coveragePct =
-                route.summary.coverage !== undefined
-                  ? Math.round(route.summary.coverage * 100)
-                  : 100;
-              const isIncomplete = Boolean(route.summary.is_incomplete || unknownMi > 0);
-              const isZeroCovered = isIncomplete && coveragePct === 0;
-              const extraDetour =
-                fastestRoute &&
-                route.id !== fastestRoute.id &&
-                fastestRoute.distance_miles > 0 &&
-                route.distance_miles > fastestRoute.distance_miles * 1.5
-                  ? Math.round(route.distance_miles - fastestRoute.distance_miles)
-                  : 0;
-
-              return (
-                <tr
-                  key={route.id}
-                  onClick={(event) => {
-                    if (!(event.target instanceof HTMLInputElement)) onSelectRoute(route.id);
-                  }}
-                  style={
-                    selected
-                      ? { backgroundColor: `color-mix(in srgb, ${route.badge_color} 8%, white)` }
-                      : undefined
-                  }
-                  className={`cursor-pointer transition-colors ${
-                    selected ? "bg-[#EFF6FF] hover:bg-[#DBEAFE]/70" : "bg-white hover:bg-slate-50"
-                  }`}
-                >
-                  <td className="py-2.5 pl-4 pr-1.5 align-middle">
-                    <input
-                      type="radio"
-                      name="selected-route"
-                      aria-label={`Select ${route.code} ${route.role_title}`}
-                      checked={selected}
-                      onChange={() => onSelectRoute(route.id)}
-                      className="comparison-radio cursor-pointer align-middle focus:outline-none"
-                      style={{ accentColor: route.badge_color }}
-                    />
-                  </td>
-                  <td className="px-1.5 py-2.5 align-middle">
-                    <div className="comparison-route flex items-center gap-2">
-                      <span
-                        className="route-code"
-                        style={{ backgroundColor: route.badge_color }}
-                      >
-                        {route.code}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-bold text-slate-900">
-                            {route.role_title}
-                          </span>
-                          {loadRuleCount > 0 && (
-                            <span
-                              title="Heavy load wind alert"
-                              className="inline-flex items-center rounded bg-amber-50 p-0.5 text-amber-800"
-                            >
-                              <Truck size={12} aria-hidden="true" />
-                              <span className="sr-only">Heavy load alert</span>
-                            </span>
-                          )}
-                          {route.truck_warning && (
-                            <span
-                              title={route.truck_warning}
-                              className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
-                            >
-                              Unverified rural/BLM road
-                            </span>
-                          )}
-                          {extraDetour >= 5 && (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                              +{extraDetour} mi detour
-                            </span>
-                          )}
-                          {route.summary.has_no_travel && (
-                            <span className="comparison-route-detail rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                              Unsafe
-                            </span>
-                          )}
-                          {isIncomplete && (
-                            <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                              Partial forecast · {unknownMi} mi unmeasured ({coveragePct}% covered)
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap text-right tabular-nums text-slate-700">
-                    {Math.round(route.distance_miles)} mi
-                  </td>
-                  <td
-                    title={
-                      isIncomplete
-                        ? `Measured only within ${coveragePct}% forecast coverage (${unknownMi} mi unmeasured)`
-                        : undefined
-                    }
-                    className={`whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums ${
-                      severeMi > 0 ? "font-bold text-red-700" : "font-medium text-slate-500"
-                    }`}
-                  >
-                    {isZeroCovered ? "—" : isIncomplete && severeMi === 0 ? `${severeMi} mi*` : `${severeMi} mi`}
-                  </td>
-                  <td
-                    title={
-                      isIncomplete
-                        ? `Measured only within ${coveragePct}% forecast coverage (${unknownMi} mi unmeasured)`
-                        : undefined
-                    }
-                    className={`whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums ${
-                      highMi > 0 ? "font-bold text-purple-700" : "font-medium text-slate-500"
-                    }`}
-                  >
-                    {isZeroCovered ? "—" : isIncomplete && highMi === 0 ? `${highMi} mi*` : `${highMi} mi`}
-                  </td>
-                  <td className="whitespace-nowrap py-2.5 pl-1.5 pr-4 text-right tabular-nums text-slate-900">
-                    <span className="font-semibold">{etaLabel}</span>{" "}
-                    <span className="comparison-duration font-normal text-slate-500">{durLabel}</span>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {(routingDisclaimer || hasPartialForecast) && (
-        <div className="border-t border-slate-100 bg-slate-50/60 px-3.5 py-1.5 text-[11px] leading-snug text-slate-600">
-          {hasPartialForecast && (
-            <span className="mr-2 font-medium text-slate-700">
-              *0 mi* on partial rows counts only measured miles inside the forecast window.
+        {loading && routes.length > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/80 px-3.5 py-1.5 text-xs font-medium text-[#1D5FD1]"
+          >
+            <span className="flex items-center gap-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              <span>Updating routes...</span>
             </span>
+            {onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="rounded border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#1D5FD1] hover:bg-blue-50 focus:outline-none"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        )}
+
+        <div
+          role="region"
+          aria-label="Route metrics"
+          tabIndex={0}
+          onAnimationEnd={() => setRevealing(false)}
+          className={`overflow-x-auto transition-opacity focus:outline-none ${
+            hasFormErrors
+              ? "opacity-55"
+              : loading && routes.length > 0
+                ? "opacity-65"
+                : ""
+          }${revealing ? " t-skeleton-reveal" : ""}`}
+        >
+          {!routes.length ? (
+            <div className="px-4 py-5 text-xs font-medium text-slate-600">
+              {errorMessage || "Enter an origin and destination to compare routes."}
+            </div>
+          ) : (
+            <table className="comparison-matrix w-full border-separate border-spacing-0">
+              <thead>
+                <tr>
+                  <th
+                    scope="col"
+                    className="comparison-metric-head bg-[#F5F9FD]"
+                    aria-label="Comparison metrics"
+                  />
+                  {routeDerived.map((item, idx) => {
+                    const { route, selected } = item;
+                    const afterSelected = selectedColIdx >= 0 && idx === selectedColIdx + 1;
+                    return (
+                      <th
+                        key={route.id}
+                        scope="col"
+                        data-selected={selected ? "true" : "false"}
+                        data-after-selected={afterSelected ? "true" : "false"}
+                        style={{ "--col-accent": route.badge_color } as CSSProperties}
+                        onClick={(event) => {
+                          if (!(event.target instanceof HTMLInputElement)) {
+                            onSelectRoute(route.id);
+                          }
+                        }}
+                        className="comparison-route-col cursor-pointer align-middle"
+                      >
+                        <div className="relative flex items-center justify-center pl-5">
+                          <input
+                            type="radio"
+                            name="selected-route"
+                            aria-label={`Select ${route.code} ${route.role_title}`}
+                            checked={selected}
+                            onChange={() => onSelectRoute(route.id)}
+                            className="comparison-radio absolute left-0 cursor-pointer focus:outline-none"
+                            style={{ accentColor: route.badge_color }}
+                          />
+                          <div className="flex flex-col items-center gap-0.5 text-center">
+                            <span
+                              className="route-code"
+                              style={{ backgroundColor: route.badge_color }}
+                            >
+                              {route.code}
+                            </span>
+                            <div className="flex items-center justify-center gap-1">
+                              <span className="text-[12px] font-bold leading-tight text-slate-900">
+                                {route.role_title}
+                              </span>
+                              {item.loadRuleCount > 0 && (
+                                <span
+                                  title="Heavy load wind alert"
+                                  className="inline-flex items-center text-amber-600"
+                                >
+                                  <Truck size={13} aria-hidden="true" />
+                                  <span className="sr-only">Heavy load alert</span>
+                                </span>
+                              )}
+                            </div>
+                            {(route.truck_warning ||
+                              item.extraDetour >= 5 ||
+                              route.summary.has_no_travel ||
+                              item.isIncomplete) && (
+                              <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
+                                {route.truck_warning && (
+                                  <span
+                                    title={route.truck_warning}
+                                    className="rounded bg-amber-100 px-1 py-0.5 text-[9.5px] font-semibold leading-none text-amber-900"
+                                  >
+                                    Unverified rural/BLM road
+                                  </span>
+                                )}
+                                {item.extraDetour >= 5 && (
+                                  <span className="rounded bg-slate-100 px-1 py-0.5 text-[9.5px] font-semibold leading-none text-slate-700">
+                                    +{item.extraDetour} mi detour
+                                  </span>
+                                )}
+                                {route.summary.has_no_travel && (
+                                  <span className="rounded bg-slate-800 px-1 py-0.5 text-[9.5px] font-semibold leading-none text-white">
+                                    Unsafe
+                                  </span>
+                                )}
+                                {item.isIncomplete && (
+                                  <span className="rounded bg-slate-200 px-1 py-0.5 text-[9.5px] font-semibold leading-none text-slate-700">
+                                    Partial forecast · {item.unknownMi} mi unmeasured ({item.coveragePct}% covered)
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+
+              <tbody>
+                {metricRows.map((row) => (
+                  <tr key={row.key}>
+                    <th
+                      scope="row"
+                      aria-sort={ariaSortFor(row.sortKey)}
+                      className="comparison-metric-cell bg-[#F5F9FD] text-left font-semibold text-slate-900"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(row.sortKey)}
+                        className="inline-flex items-center gap-2 text-left font-semibold text-slate-900 hover:text-[#1D5FD1] focus:outline-none"
+                      >
+                        {row.icon}
+                        <span>{row.label}</span>
+                        <SortIcon col={row.sortKey} />
+                      </button>
+                    </th>
+                    {routeDerived.map((item, idx) => {
+                      const { route, selected } = item;
+                      const afterSelected = selectedColIdx >= 0 && idx === selectedColIdx + 1;
+                      const cell = row.renderValue(item);
+                      return (
+                        <td
+                          key={`${row.key}-${route.id}`}
+                          title={cell.title}
+                          data-selected={selected ? "true" : "false"}
+                          data-after-selected={afterSelected ? "true" : "false"}
+                          style={{ "--col-accent": route.badge_color } as CSSProperties}
+                          onClick={() => onSelectRoute(route.id)}
+                          className={`comparison-value-cell cursor-pointer text-center tabular-nums ${
+                            cell.toneClass
+                              ? cell.toneClass
+                              : selected
+                                ? "font-bold text-slate-950"
+                                : "font-medium text-slate-700"
+                          }`}
+                        >
+                          {cell.text}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-          <span>
-            {routingDisclaimer ??
-              "Driving times only — commercial truck restrictions and border delays are not verified."}
-          </span>
         </div>
-      )}
+
+        {(routingDisclaimer || hasPartialForecast) && routes.length > 0 && (
+          <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-1.5 text-[10.5px] leading-snug text-slate-600">
+            {hasPartialForecast && (
+              <span className="mr-2 font-medium text-slate-700">
+                *0 mi* on partial rows counts only measured miles inside the forecast window.
+              </span>
+            )}
+            <span>
+              {routingDisclaimer ??
+                "Driving times only — commercial truck restrictions and border delays are not verified."}
+            </span>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

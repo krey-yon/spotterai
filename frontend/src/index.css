@@ -376,22 +376,89 @@ input[type="range"].rw-slider::-moz-range-thumb {
   padding-right: 13px;
 }
 
-.comparison-table {
+.comparison-radio {
+  width: 14px;
+  height: 14px;
+}
+
+.comparison-matrix {
+  min-width: 460px;
   font-size: 12px;
   white-space: nowrap;
 }
 
-.comparison-table thead {
+.comparison-metric-head {
+  width: 28%;
+  border-bottom: 1px solid var(--rw-border);
+  padding: 6px 12px;
+}
+
+.comparison-metric-cell {
+  border-top: 1px solid var(--rw-border);
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+tbody tr:first-child .comparison-metric-cell {
+  border-top: 0;
+}
+
+.comparison-route-col {
+  min-width: 118px;
+  border-bottom: 1px solid var(--rw-border);
+  border-left: 1px solid var(--rw-border);
+  background-color: var(--rw-surface);
+  padding: 7px 10px;
+}
+
+.comparison-value-cell {
+  border-top: 1px solid var(--rw-border);
+  border-left: 1px solid var(--rw-border);
+  background-color: var(--rw-surface);
+  padding: 6px 10px;
+  font-size: 12px;
+  transition: background-color 140ms ease;
+}
+
+tbody tr:first-child .comparison-value-cell {
+  border-top: 0;
+}
+
+.comparison-route-col[data-after-selected="true"],
+.comparison-value-cell[data-after-selected="true"] {
+  border-left-color: transparent;
+}
+
+.comparison-route-col[data-selected="true"] {
+  border-top: 2px solid var(--col-accent);
+  border-right: 2px solid var(--col-accent);
+  border-left: 2px solid var(--col-accent);
+  border-bottom: 1px solid color-mix(in srgb, var(--col-accent) 22%, #e2e8f0);
+  border-top-left-radius: 9px;
+  border-top-right-radius: 9px;
+  background-color: color-mix(in srgb, var(--col-accent) 9%, white);
+}
+
+.comparison-value-cell[data-selected="true"] {
+  border-left: 2px solid var(--col-accent);
+  border-right: 2px solid var(--col-accent);
+  border-top: 1px solid color-mix(in srgb, var(--col-accent) 20%, #e2e8f0);
+  background-color: color-mix(in srgb, var(--col-accent) 9%, white);
+}
+
+tbody tr:first-child .comparison-value-cell[data-selected="true"] {
+  border-top: 0;
+}
+
+tbody tr:last-child .comparison-value-cell[data-selected="true"] {
+  border-bottom: 2px solid var(--col-accent);
+  border-bottom-left-radius: 9px;
+  border-bottom-right-radius: 9px;
+}
+
+.comparison-route-col:not([data-selected="true"]):hover,
+.comparison-value-cell:not([data-selected="true"]):hover {
   background-color: #f8fafc;
-}
-
-.comparison-table thead tr {
-  font-size: 11px;
-}
-
-.comparison-radio {
-  width: 14px;
-  height: 14px;
 }
 
 .table-sort {

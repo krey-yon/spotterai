@@ -213,7 +213,12 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText("R3")).toBeInTheDocument();
     expect(screen.getByText(/Only 2 routes found/i)).toBeInTheDocument();
     expect(screen.getByText(/Updating routes\.\.\./i)).toBeInTheDocument();
+    // Verify all 5 transposed metric rows render cleanly
+    expect(screen.getByText("Drive time")).toBeInTheDocument();
+    expect(screen.getByText("Arrival ET")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Distance" })).toBeInTheDocument();
+    expect(screen.getByText("Severe miles")).toBeInTheDocument();
+    expect(screen.getByText("High miles")).toBeInTheDocument();
 
     // Verify technical jargon removed
     expect(screen.queryByText(/Est\. from 25-mi samples/i)).not.toBeInTheDocument();
@@ -227,10 +232,16 @@ describe("Route Weather UI components", () => {
     fireEvent.click(screen.getByText("Fastest"));
     expect(onSelectRoute).toHaveBeenCalledWith("r3");
 
-    // Sort by Arrival ascending -> R3 (6h 32m) moves before R1 (6h 52m) and Reset button appears
-    fireEvent.click(screen.getByRole("button", { name: "Arrival" }));
-    const rows = screen.getAllByRole("row");
-    expect(rows[1]).toHaveTextContent("R3");
+    // Selected R1 column carries data-selected="true"
+    expect(screen.getByRole("columnheader", { name: /Recommended/i })).toHaveAttribute(
+      "data-selected",
+      "true",
+    );
+
+    // Sort by Arrival ET ascending -> R3 (6h 32m) moves before R1 (6h 52m) and Reset button appears
+    fireEvent.click(screen.getByRole("button", { name: /Arrival/i }));
+    const colHeaders = screen.getAllByRole("columnheader");
+    expect(colHeaders[1]).toHaveTextContent("R3");
     expect(screen.getByRole("button", { name: /^Reset$/i })).toBeInTheDocument();
   });
 
