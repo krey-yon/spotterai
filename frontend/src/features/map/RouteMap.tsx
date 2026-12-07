@@ -4,7 +4,6 @@ import maplibregl from "maplibre-gl";
 import { ChevronDown, ChevronUp, Minus, Pause, Play, Plus } from "lucide-react";
 import {
   asRouteId,
-  formatEtMonthDayTime,
   RISK_LEGEND_ITEMS,
   type Checkpoint,
   type HeatmapFrame,
@@ -13,6 +12,7 @@ import {
 } from "../../domain";
 import { CheckpointCard } from "./CheckpointCard";
 import { FallbackCorridorMap } from "./FallbackCorridorMap";
+import { ForecastHourSelect } from "./ForecastHourSelect";
 
 // Free zero-key Carto Voyager GL basemap with rich blue water & soft land tones matching reference UI
 const OVERLAY_LEGEND = [
@@ -784,7 +784,7 @@ export function RouteMap({
       </div>
 
       {/* Top Forecast slider bar: docked above map on <640px mobile, floating overlay on >=640px */}
-      <div className="forecast-bar relative z-10 shrink-0 sm:absolute">
+      <div className="forecast-bar relative z-20 shrink-0 sm:absolute">
         <span className="forecast-title">Forecast (0–48h)</span>
 
         <button
@@ -826,23 +826,11 @@ export function RouteMap({
           <span className="text-xs font-medium text-slate-600 tabular-nums">48h</span>
         </div>
 
-        <select
-          aria-label="Select forecast hour"
-          title="Select forecast overlay hour (0–48h)"
-          value={hourOffset}
-          onChange={(e) => onHourChange(Number(e.target.value))}
-          className="forecast-select h-7 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 tabular-nums focus:outline-none"
-        >
-          {Array.from({ length: 49 }, (_, hr) => {
-            const frame = heatmapFrames[hr];
-            const stamp = frame ? `${formatEtMonthDayTime(frame.timestamp_utc, true)} ET` : "";
-            return (
-              <option key={hr} value={hr}>
-                {stamp || `+${hr}h`}
-              </option>
-            );
-          })}
-        </select>
+        <ForecastHourSelect
+          heatmapFrames={heatmapFrames}
+          hourOffset={hourOffset}
+          onChange={onHourChange}
+        />
       </div>
 
       <div className="relative min-h-[310px] flex-1 sm:static">

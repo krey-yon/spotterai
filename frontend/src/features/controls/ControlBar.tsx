@@ -1,23 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
-  Calendar,
   Route as RouteIcon,
   Truck,
   X,
 } from "lucide-react";
 import {
   areSameLocation,
-  etLocalInputToUtcIso,
-  formatEtMonthDayTime,
   isVerifiedLocation,
   resolveModeForLocations,
-  toEtLocalInputValue,
   validateLiveDepartureWindow,
   type CheckpointInterval,
   type DataMode,
   type LocationValue,
 } from "../../domain";
+import { DepartureDateTimePicker } from "./DepartureDateTimePicker";
 import { LocationCombobox } from "./LocationCombobox";
 
 function validateDepartureYear(isoUtc: string): string | null {
@@ -98,7 +95,6 @@ export function ControlBar({
   onPrefetchSwap,
   onSubmit,
 }: ControlBarProps) {
-  const [editingDate, setEditingDate] = useState(false);
   const [weightFocused, setWeightFocused] = useState(false);
   const [weightText, setWeightText] = useState(() =>
     new Intl.NumberFormat("en-US").format(loadWeightLbs),
@@ -385,50 +381,21 @@ export function ControlBar({
           >
             Departure (ET)
           </label>
-          {editingDate ? (
-            <input
-              id="departure-input"
-              type="datetime-local"
-              aria-invalid={Boolean(departureError)}
-              aria-describedby={departureError ? "departure-input-error" : undefined}
-              value={toEtLocalInputValue(departureUtc)}
-              onChange={(e) => {
-                if (e.target.value) {
-                  const iso = etLocalInputToUtcIso(e.target.value);
-                  onDepartureChange(iso);
-                  if (
-                    !validateDepartureYear(iso) &&
-                    (effectiveMode !== "live" || !validateLiveDepartureWindow(iso))
-                  ) {
-                    setSubmittedErrors((prev) => ({ ...prev, departure: undefined }));
-                  }
-                }
-              }}
-              onBlur={() => setEditingDate(false)}
-              autoFocus
-              className={`h-9 w-full rounded-lg border bg-white px-2.5 text-[12.5px] font-medium text-slate-900 focus:outline-none ${
-                departureError ? "border-red-500" : "border-slate-300"
-              }`}
-            />
-          ) : (
-            <button
-              id="departure-input"
-              type="button"
-              aria-invalid={Boolean(departureError)}
-              aria-describedby={departureError ? "departure-input-error" : undefined}
-              title="Select departure date and time (Eastern Time)"
-              onClick={() => setEditingDate(true)}
-              className={`route-form-departure flex h-9 w-full items-center gap-2 rounded-lg border bg-white px-2.5 text-left text-[13px] font-medium text-slate-900 hover:border-slate-400 focus:outline-none ${
-                departureError ? "border-red-500" : "border-slate-300"
-              }`}
-            >
-              <Calendar className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
-              <span className="truncate tabular-nums" title={`${formatEtMonthDayTime(departureUtc, true)} ET`}>
-                <span className="departure-full">{formatEtMonthDayTime(departureUtc, true)} ET</span>
-                <span className="departure-short">{formatEtMonthDayTime(departureUtc)} ET</span>
-              </span>
-            </button>
-          )}
+          <DepartureDateTimePicker
+            id="departure-input"
+            departureUtc={departureUtc}
+            mode={effectiveMode}
+            error={departureError}
+            onChange={(iso) => {
+              onDepartureChange(iso);
+              if (
+                !validateDepartureYear(iso) &&
+                (effectiveMode !== "live" || !validateLiveDepartureWindow(iso))
+              ) {
+                setSubmittedErrors((prev) => ({ ...prev, departure: undefined }));
+              }
+            }}
+          />
           {departureError && (
             <p
               id="departure-input-error"

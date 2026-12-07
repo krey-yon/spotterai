@@ -22,7 +22,7 @@ import {
 import { useForecastPlayer } from "../hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ControlBar, TopBar } from "../features/controls";
-import { MapErrorBoundary, RouteMap } from "../features/map";
+import { ForecastHourSelect, MapErrorBoundary, RouteMap } from "../features/map";
 import { CheckpointDetailPanel, RouteComparisonTable } from "../features/results";
 
 function renderWithQueryClient(ui: ReactNode, client?: QueryClient) {
@@ -1868,6 +1868,150 @@ describe("Route Weather UI components", () => {
         routes: routesWithHighways,
       });
       expect(holdBrief).toContain("DON'T ROLL YET: Denver, CO -> Salt Lake City, UT (42,000 lb)");
+    });
+  });
+
+  describe("Custom DepartureDateTimePicker and ForecastHourSelect", () => {
+    it("opens custom ET calendar dialog, navigates months, selects date & quick time, and closes via Done/Escape/outside click", () => {
+      const onDepartureChange = vi.fn();
+      const { container } = renderWithQueryClient(
+        <div>
+          <ControlBar
+            origin={{ name: "Trenton, NJ", lng: -74.7429, lat: 40.2171 }}
+            destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+            departureUtc="2026-12-08T11:00:00Z"
+            loadWeightLbs={42000}
+            intervalMiles={25}
+            loading={false}
+            onOriginChange={vi.fn()}
+            onDestinationChange={vi.fn()}
+            onSwapLocations={vi.fn()}
+            onDepartureChange={onDepartureChange}
+            onLoadWeightChange={vi.fn()}
+            onIntervalChange={vi.fn()}
+            onSubmit={vi.fn()}
+          />
+          <button type="button">Outside target</button>
+        </div>,
+      );
+
+      expect(container.querySelector('input[type="datetime-local"]')).toBeNull();
+
+      const trigger = document.getElementById("departure-input") as HTMLButtonElement;
+      expect(trigger).toBeInTheDocument();
+      fireEvent.click(trigger);
+
+      const dialog = screen.getByRole("dialog", {
+        name: /Choose departure date and time \(Eastern Time\)/i,
+      });
+      expect(dialog).toBeInTheDocument();
+      expect(screen.getByText("December 2026")).toBeInTheDocument();
+
+      // Navigate to next month and back
+      fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+      expect(screen.getByText("January 2027")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+      expect(screen.getByText("December 2026")).toBeInTheDocument();
+
+      // Select Dec 10, 2026 -> 06:00 ET = 11:00 UTC
+      fireEvent.click(screen.getByRole("button", { name: /Thursday, December 10, 2026/i }));
+      expect(onDepartureChange).toHaveBeenLastCalledWith("2026-12-10T11:00:00.000Z");
+
+      // Quick-pick 12:00 ET (for current prop 2026-12-08) -> 17:00 UTC
+      fireEvent.click(screen.getByRole("button", { name: "12:00" }));
+      expect(onDepartureChange).toHaveBeenLastCalledWith("2026-12-08T17:00:00.000Z");
+
+      // Edit hour/minute inputs and press Enter -> closes and returns focus to trigger
+      const hourInput = screen.getByLabelText("Departure hour (ET)") as HTMLInputElement;
+      const minuteInput = screen.getByLabelText("Departure minute (ET)") as HTMLInputElement;
+      fireEvent.change(hourInput, { target: { value: "09" } });
+      expect(onDepartureChange).toHaveBeenLastCalledWith("2026-12-08T14:00:00.000Z");
+
+      fireEvent.change(minuteInput, { target: { value: "30" } });
+      fireEvent.keyDown(minuteInput, { key: "Enter" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+
+      // Reopen and close with Escape
+      fireEvent.click(trigger);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+
+      // Reopen and close with Done button
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+
+      // Reopen and close via outside mousedown
+      fireEvent.click(trigger);
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByRole("button", { name: "Outside target" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("renders custom ForecastHourSelect listbox with 49 hours, keyboard navigation, and click selection", () => {
+      const onHourChange = vi.fn();
+      const frames = Array.from({ length: 49 }, (_, idx) => ({
+        hour_offset: idx,
+        timestamp_utc: new Date(Date.UTC(2026, 11, 8, 11 + idx, 0, 0)).toISOString(),
+        points: [],
+      }));
+
+      const { container } = render(
+        <div>
+          <ForecastHourSelect
+            heatmapFrames={frames}
+            hourOffset={0}
+            onChange={onHourChange}
+          />
+          <button type="button">Outside forecast target</button>
+        </div>,
+      );
+
+      expect(container.querySelector("select")).toBeNull();
+
+      const trigger = screen.getByRole("button", { name: "Select forecast hour" });
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+      fireEvent.click(trigger);
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+      const listbox = screen.getByRole("listbox", { name: /Forecast hours \(0 to 48h\)/i });
+      expect(listbox).toBeInTheDocument();
+      const options = screen.getAllByRole("option");
+      expect(options).toHaveLength(49);
+      expect(options[0]).toHaveAttribute("aria-selected", "true");
+
+      // Click +6h option
+      fireEvent.click(options[6]);
+      expect(onHourChange).toHaveBeenCalledWith(6);
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+
+      // Keyboard: ArrowDown opens, End jumps to 48, Enter selects 48
+      fireEvent.keyDown(trigger, { key: "ArrowDown" });
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      fireEvent.keyDown(trigger, { key: "End" });
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      expect(onHourChange).toHaveBeenLastCalledWith(48);
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+
+      // Escape closes listbox and focuses trigger
+      fireEvent.click(trigger);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      fireEvent.keyDown(trigger, { key: "Escape" });
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(trigger);
+
+      // Outside mousedown closes listbox
+      fireEvent.click(trigger);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByRole("button", { name: "Outside forecast target" }));
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     });
   });
 });
