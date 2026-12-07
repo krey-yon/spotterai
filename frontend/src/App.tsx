@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { CheckpointDetailPanel } from "./components/CheckpointDetailPanel";
 import { ControlBar } from "./components/ControlBar";
+import { MapLoadingOverlay } from "./components/DashboardSkeletons";
 import { isVerifiedLocation } from "./components/LocationCombobox";
 import { MapErrorBoundary } from "./components/MapErrorBoundary";
 import { RouteComparisonTable } from "./components/RouteComparisonTable";
@@ -54,7 +55,7 @@ export function App() {
     mode: "demo",
   };
 
-  const { data, loading, error, runAnalysis } =
+  const { data, loading, isInitialLoading, error, runAnalysis, prefetchAnalysis } =
     useRouteAnalysis(initialPayload);
   const { hourOffset, isPlaying, togglePlay, selectHour } = useForecastPlayer(6, 48);
 
@@ -86,22 +87,71 @@ export function App() {
     );
   };
 
+  useEffect(() => {
+    if (!data || data.mode !== "demo" || data.interval_miles !== 25) return;
+    const intervalsToWarm: CheckpointInterval[] = [10, 50];
+    for (const nextInterval of intervalsToWarm) {
+      prefetchAnalysis({
+        origin: data.origin,
+        destination: data.destination,
+        departure_time: data.departure_utc,
+        load_weight_lbs: data.load_weight_lbs,
+        interval_miles: nextInterval,
+        mode: "demo",
+      });
+    }
+  }, [data, prefetchAnalysis]);
+
+  const resolveModeForLocations = (
+    orig: LocationValue,
+    dest: LocationValue,
+    requestedMode?: DataMode,
+  ): DataMode => {
+    const baseMode = requestedMode ?? mode;
+    if (requestedMode === undefined && baseMode === "demo" && !isDefaultDemoCorridor(orig, dest)) {
+      return "live";
+    }
+    return baseMode;
+  };
+
   const handleCalculate = (overrides?: Partial<AnalyzeRoutesPayload>) => {
     const nextOrigin = (overrides?.origin as LocationValue | undefined) ?? origin;
     const nextDest = (overrides?.destination as LocationValue | undefined) ?? destination;
-    let nextMode = overrides?.mode ?? mode;
-
-    // Auto-switch to free Live API when custom cities are entered from Demo mode
-    if (
-      overrides?.mode === undefined &&
-      nextMode === "demo" &&
-      !isDefaultDemoCorridor(nextOrigin, nextDest)
-    ) {
-      nextMode = "live";
-      setMode("live");
+    const nextMode = resolveModeForLocations(nextOrigin, nextDest, overrides?.mode);
+    if (nextMode !== mode && overrides?.mode === undefined) {
+      setMode(nextMode);
     }
 
     void runAnalysis(buildPayload({ ...overrides, mode: nextMode }));
+  };
+
+  const handlePrefetchInterval = (nextInterval: CheckpointInterval) => {
+    if (!isVerifiedLocation(origin) || !isVerifiedLocation(destination)) return;
+    const nextMode = resolveModeForLocations(origin, destination);
+    prefetchAnalysis(buildPayload({ interval_miles: nextInterval, mode: nextMode }));
+  };
+
+  const handlePrefetchSwap = () => {
+    if (!isVerifiedLocation(origin) || !isVerifiedLocation(destination)) return;
+    const nextOrig = destination;
+    const nextDest = origin;
+    const nextMode = resolveModeForLocations(nextOrig, nextDest);
+    prefetchAnalysis(buildPayload({ origin: nextOrig, destination: nextDest, mode: nextMode }));
+  };
+
+  const handlePrefetchMode = (nextMode: DataMode) => {
+    if (!isVerifiedLocation(origin) || !isVerifiedLocation(destination)) return;
+    prefetchAnalysis(buildPayload({ mode: nextMode }));
+  };
+
+  const handlePrefetchLane = (lane: PresetLane) => {
+    prefetchAnalysis(
+      buildPayload({
+        mode: lane.mode,
+        origin: lane.origin,
+        destination: lane.destination,
+      }),
+    );
   };
 
   const handleSwap = () => {
@@ -185,6 +235,8 @@ export function App() {
         mode={mode}
         onSelectMode={handleToggleMode}
         onSelectLane={handleSelectLane}
+        onPrefetchMode={handlePrefetchMode}
+        onPrefetchLane={handlePrefetchLane}
       />
 
       <ControlBar
@@ -204,6 +256,8 @@ export function App() {
           setLoadWeightLbs(lbs);
         }}
         onIntervalChange={handleIntervalChange}
+        onPrefetchInterval={handlePrefetchInterval}
+        onPrefetchSwap={handlePrefetchSwap}
         onSubmit={() => handleCalculate()}
       />
 
@@ -243,7 +297,7 @@ export function App() {
         )}
 
         <div className="dashboard-grid">
-          <div className="dashboard-map">
+          <div className="dashboard-map relative">
             <MapErrorBoundary>
               <RouteMap
                 routes={data?.routes ?? []}
@@ -263,6 +317,7 @@ export function App() {
                 onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
               />
             </MapErrorBoundary>
+            {isInitialLoading && <MapLoadingOverlay />}
           </div>
 
           <div className="dashboard-results">
@@ -275,7 +330,7 @@ export function App() {
               routesRequested={data?.routes_requested}
               routesReturned={data?.routes_returned}
               isStale={isStale}
-              loading={loading}
+              loading={isInitialLoading || loading}
               inspectLabel={
                 inspectTarget
                   ? `Jump to ${inspectTarget.routeCode}'s worst stretch (${inspectTarget.label})`
@@ -295,6 +350,7 @@ export function App() {
               departureUtc={data?.departure_utc ?? departureUtc}
               intervalMiles={data?.interval_miles ?? intervalMiles}
               mode={data?.mode ?? mode}
+              loading={isInitialLoading}
               selectedCheckpointIndex={selectedCheckpoint?.index ?? null}
               onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
             />

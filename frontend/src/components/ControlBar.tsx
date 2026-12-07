@@ -28,6 +28,8 @@ interface ControlBarProps {
   onDepartureChange: (isoUtc: string) => void;
   onLoadWeightChange: (lbs: number) => void;
   onIntervalChange: (interval: CheckpointInterval) => void;
+  onPrefetchInterval?: (interval: CheckpointInterval) => void;
+  onPrefetchSwap?: () => void;
   onSubmit: () => void;
 }
 
@@ -44,6 +46,8 @@ export function ControlBar({
   onDepartureChange,
   onLoadWeightChange,
   onIntervalChange,
+  onPrefetchInterval,
+  onPrefetchSwap,
   onSubmit,
 }: ControlBarProps) {
   const [editingDate, setEditingDate] = useState(false);
@@ -163,6 +167,8 @@ export function ControlBar({
           <button
             type="button"
             onClick={onSwapLocations}
+            onMouseEnter={onPrefetchSwap}
+            onFocus={onPrefetchSwap}
             title="Swap origin and destination"
             aria-label="Swap origin and destination"
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
@@ -286,6 +292,12 @@ export function ControlBar({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onIntervalChange(val)}
+                  onMouseEnter={() => {
+                    if (val !== intervalMiles) onPrefetchInterval?.(val);
+                  }}
+                  onFocus={() => {
+                    if (val !== intervalMiles) onPrefetchInterval?.(val);
+                  }}
                   className={`min-w-0 flex-1 whitespace-nowrap px-1.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${
                     idx > 0 ? "border-l border-slate-200" : ""
                   } ${

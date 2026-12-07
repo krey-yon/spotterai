@@ -19,6 +19,7 @@ import {
 } from "../lib/format";
 import { isElevatedRisk } from "../lib/risk";
 import type { Checkpoint, CheckpointInterval, DataMode, RouteOption } from "../types/routing";
+import { CheckpointDetailSkeleton } from "./DashboardSkeletons";
 
 interface CheckpointDetailPanelProps {
   route: RouteOption | null;
@@ -27,6 +28,7 @@ interface CheckpointDetailPanelProps {
   departureUtc?: string;
   intervalMiles: CheckpointInterval;
   mode?: DataMode;
+  loading?: boolean;
   selectedCheckpointIndex: number | null;
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
 }
@@ -40,6 +42,7 @@ export function CheckpointDetailPanel({
   departureUtc,
   intervalMiles,
   mode,
+  loading = false,
   selectedCheckpointIndex,
   onSelectCheckpoint,
 }: CheckpointDetailPanelProps) {
@@ -101,6 +104,7 @@ export function CheckpointDetailPanel({
     }
   }, [route?.id, selectedCheckpointIndex, collapsed, hazardsOnly, expandedAll]);
 
+  if (loading && !route) return <CheckpointDetailSkeleton />;
   if (!route) return null;
 
   const lastIdx = route.checkpoints.length - 1;

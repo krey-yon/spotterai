@@ -1,52 +1,58 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, analyzeRoutes } from "../lib/api";
-import type { AnalyzeRoutesPayload, AnalyzeRoutesResponse } from "../types/routing";
+import { useCallback, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "../lib/api";
+import { routeAnalysisQueryKey, routeAnalysisQueryOptions } from "../lib/queryClient";
+import type { AnalyzeRoutesPayload } from "../types/routing";
 
 export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
-  const [data, setData] = useState<AnalyzeRoutesResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [fetchedAtUtc, setFetchedAtUtc] = useState<string | null>(null);
-  const [error, setError] = useState<{
-    message: string;
-    code?: string;
-    hint?: string;
-  } | null>(null);
+  const queryClient = useQueryClient();
+  const [activePayload, setActivePayload] = useState<AnalyzeRoutesPayload>(initialPayload);
 
-  const abortRef = useRef<AbortController | null>(null);
+  const query = useQuery(routeAnalysisQueryOptions(activePayload));
 
-  const runAnalysis = useCallback(async (payload: AnalyzeRoutesPayload) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await analyzeRoutes(payload, controller.signal);
-      setData(result);
-      setFetchedAtUtc(new Date().toISOString());
-    } catch (err) {
-      if ((err as Error).name === "AbortError") return;
-      if (err instanceof ApiError) {
-        setError({ message: err.message, code: err.code, hint: err.hint });
-      } else {
-        setError({
-          message: "Failed to reach the routing service. Check your connection or switch to Demo data.",
-        });
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        setLoading(false);
-      }
+  const error = useMemo(() => {
+    if (!query.error) return null;
+    if (query.error instanceof ApiError) {
+      return {
+        message: query.error.message,
+        code: query.error.code,
+        hint: query.error.hint,
+      };
     }
-  }, []);
+    return {
+      message:
+        "Failed to reach the routing service. Check your connection or switch to Demo data.",
+    };
+  }, [query.error]);
 
-  useEffect(() => {
-    void runAnalysis(initialPayload);
-    return () => abortRef.current?.abort();
-    // Run once on mount for the initial Trenton -> Buffalo showcase state
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const runAnalysis = useCallback(
+    async (payload: AnalyzeRoutesPayload) => {
+      const nextKey = routeAnalysisQueryKey(payload);
+      const currentKey = routeAnalysisQueryKey(activePayload);
+      if (JSON.stringify(nextKey) === JSON.stringify(currentKey)) {
+        await queryClient.invalidateQueries({ queryKey: nextKey });
+      } else {
+        setActivePayload(payload);
+      }
+    },
+    [activePayload, queryClient],
+  );
 
-  return { data, loading, error, fetchedAtUtc, runAnalysis };
+  const prefetchAnalysis = useCallback(
+    (payload: AnalyzeRoutesPayload) => {
+      void queryClient.prefetchQuery(routeAnalysisQueryOptions(payload));
+    },
+    [queryClient],
+  );
+
+  return {
+    data: query.data ?? null,
+    loading: query.isPending || query.isFetching,
+    isInitialLoading: query.isPending,
+    isRefreshing: query.isFetching && !query.isPending,
+    error,
+    fetchedAtUtc: query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : null,
+    runAnalysis,
+    prefetchAnalysis,
+  };
 }

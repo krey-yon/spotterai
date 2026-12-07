@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { formatDuration, formatEtTimeOnly } from "../lib/format";
 import type { RecommendationBannerData, RouteOption } from "../types/routing";
+import { RouteComparisonSkeleton } from "./DashboardSkeletons";
 
 type SortColumn = "recommended" | "distance" | "severe" | "high" | "duration";
 type SortDirection = "asc" | "desc";
@@ -87,14 +88,7 @@ export function RouteComparisonTable({
   };
 
   if (loading && routes.length === 0) {
-    return (
-      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-        <div className="h-10 animate-pulse rounded bg-emerald-50/70" />
-        <div className="h-12 animate-pulse rounded bg-slate-100" />
-        <div className="h-12 animate-pulse rounded bg-slate-100" />
-        <div className="h-12 animate-pulse rounded bg-slate-100" />
-      </div>
-    );
+    return <RouteComparisonSkeleton />;
   }
 
   const recommendedRoute = routes.find((r) => r.is_recommended) ?? null;

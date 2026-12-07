@@ -1,12 +1,32 @@
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { routeAnalysisQueryKey } from "../../lib/queryClient";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CheckpointDetailPanel } from "../CheckpointDetailPanel";
 import { ControlBar } from "../ControlBar";
 import { MapErrorBoundary } from "../MapErrorBoundary";
 import { RouteComparisonTable } from "../RouteComparisonTable";
 import { RouteMap } from "../RouteMap";
-import { TopBar } from "../TopBar";
+import { SPOTTER_PRESET_LANES, TopBar } from "../TopBar";
 import type { RouteOption } from "../../types/routing";
+
+function renderWithQueryClient(ui: ReactNode, client?: QueryClient) {
+  const testClient =
+    client ??
+    new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+          gcTime: 0,
+        },
+      },
+    });
+  return {
+    client: testClient,
+    ...render(<QueryClientProvider client={testClient}>{ui}</QueryClientProvider>),
+  };
+}
 
 const MOCK_ROUTES: RouteOption[] = [
   {
@@ -205,7 +225,7 @@ describe("Route Weather UI components", () => {
 
   it("fires checkpoint interval switch in ControlBar", () => {
     const onIntervalChange = vi.fn();
-    render(
+    renderWithQueryClient(
       <ControlBar
         origin={{ name: "Trenton, NJ" }}
         destination={{ name: "Buffalo, NY" }}
@@ -322,7 +342,7 @@ describe("Route Weather UI components", () => {
 
   it("validates empty origin and oversized payload instead of silently disabling or clamping", () => {
     const onSubmit = vi.fn();
-    render(
+    renderWithQueryClient(
       <ControlBar
         origin={{ name: "" }}
         destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
@@ -408,7 +428,7 @@ describe("Route Weather UI components", () => {
 
     it("rejects unverified free-text location on submit", () => {
       const onSubmit = vi.fn();
-      render(
+      renderWithQueryClient(
         <ControlBar
           origin={{ name: "xyznotaplace" }}
           destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
@@ -435,7 +455,7 @@ describe("Route Weather UI components", () => {
 
     it("does not show Popular Freight Hubs on empty focus and opens dynamic suggestions when typing", () => {
       const onOriginChange = vi.fn();
-      render(
+      renderWithQueryClient(
         <ControlBar
           origin={{ name: "" }}
           destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
@@ -494,7 +514,7 @@ describe("Route Weather UI components", () => {
         }),
       } as Response);
 
-      render(
+      renderWithQueryClient(
         <ControlBar
           origin={{ name: "" }}
           destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
@@ -635,6 +655,174 @@ describe("Route Weather UI components", () => {
       // Clicking after drag opens menu normally
       fireEvent.click(fabTrigger);
       expect(screen.getByRole("menu")).toBeInTheDocument();
+    });
+  });
+
+  describe("TanStack Query caching, prefetching & skeletons", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("renders layout-matched skeleton loaders while new data is loading", () => {
+      const { container } = render(
+        <div>
+          <RouteComparisonTable
+            routes={[]}
+            selectedRouteId=""
+            originName="Denver, CO"
+            destinationName="Salt Lake City, UT"
+            loading={true}
+            onSelectRoute={vi.fn()}
+          />
+          <CheckpointDetailPanel
+            route={null}
+            originName="Denver, CO"
+            destinationName="Salt Lake City, UT"
+            intervalMiles={25}
+            loading={true}
+            selectedCheckpointIndex={null}
+            onSelectCheckpoint={vi.fn()}
+          />
+        </div>,
+      );
+
+      expect(screen.getByRole("status", { name: /Loading routes/i })).toBeInTheDocument();
+      expect(screen.getByRole("status", { name: /Loading checkpoints/i })).toBeInTheDocument();
+      const checkpointSkeleton = screen.getByRole("status", { name: /Loading checkpoints/i });
+      expect(checkpointSkeleton.querySelectorAll("tbody tr")).toHaveLength(10);
+      expect(container.querySelectorAll(".rw-skeleton").length).toBeGreaterThan(20);
+    });
+
+    it("caches geocode lookups via TanStack Query and avoids repeat fetches", async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              name: "Denver, CO",
+              label: "Denver, CO",
+              subtitle: "Denver County, Colorado, US",
+              place_type: "City",
+              lng: -104.9903,
+              lat: 39.7392,
+            },
+          ],
+        }),
+      } as Response);
+
+      const sharedClient = new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: false,
+            staleTime: 60_000,
+            gcTime: 60_000,
+          },
+        },
+      });
+
+      renderWithQueryClient(
+        <ControlBar
+          origin={{ name: "" }}
+          destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+          departureUtc="2026-12-08T11:00:00Z"
+          loadWeightLbs={42000}
+          intervalMiles={25}
+          loading={false}
+          onOriginChange={vi.fn()}
+          onDestinationChange={vi.fn()}
+          onSwapLocations={vi.fn()}
+          onDepartureChange={vi.fn()}
+          onLoadWeightChange={vi.fn()}
+          onIntervalChange={vi.fn()}
+          onSubmit={vi.fn()}
+        />,
+        sharedClient,
+      );
+
+      const originInput = screen.getByRole("combobox", { name: /Origin/i });
+      fireEvent.focus(originInput);
+      fireEvent.change(originInput, { target: { value: "Denver" } });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Denver County, Colorado, US/i)).toBeInTheDocument();
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole("button", { name: /Clear Origin/i }));
+      fireEvent.change(originInput, { target: { value: "Denver" } });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Denver County, Colorado, US/i)).toBeInTheDocument();
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("triggers prefetch handlers on interval hover and preset lane hover", () => {
+      const onPrefetchInterval = vi.fn();
+      const onPrefetchSwap = vi.fn();
+      const onPrefetchLane = vi.fn();
+
+      renderWithQueryClient(
+        <div>
+          <TopBar
+            mode="demo"
+            onSelectMode={vi.fn()}
+            onSelectLane={vi.fn()}
+            onPrefetchLane={onPrefetchLane}
+          />
+          <ControlBar
+            origin={{ name: "Trenton, NJ", lng: -74.7429, lat: 40.2171 }}
+            destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+            departureUtc="2026-12-08T11:00:00Z"
+            loadWeightLbs={42000}
+            intervalMiles={25}
+            loading={false}
+            onOriginChange={vi.fn()}
+            onDestinationChange={vi.fn()}
+            onSwapLocations={vi.fn()}
+            onDepartureChange={vi.fn()}
+            onLoadWeightChange={vi.fn()}
+            onIntervalChange={vi.fn()}
+            onPrefetchInterval={onPrefetchInterval}
+            onPrefetchSwap={onPrefetchSwap}
+            onSubmit={vi.fn()}
+          />
+        </div>,
+      );
+
+      fireEvent.mouseEnter(screen.getByRole("button", { name: "10 mi" }));
+      expect(onPrefetchInterval).toHaveBeenCalledWith(10);
+
+      fireEvent.mouseEnter(screen.getByRole("button", { name: /Swap origin and destination/i }));
+      expect(onPrefetchSwap).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole("button", { name: /Demo replay/i }));
+      fireEvent.mouseEnter(
+        screen.getByRole("menuitem", { name: /Champaign, IL → Chicago, IL/i }),
+      );
+      expect(onPrefetchLane).toHaveBeenCalledWith(
+        expect.objectContaining({ id: SPOTTER_PRESET_LANES[2].id }),
+      );
+    });
+
+    it("normalizes ISO departure timestamps in routeAnalysisQueryKey for exact prefetch hits", () => {
+      const k1 = routeAnalysisQueryKey({
+        origin: { name: "Trenton, NJ", lat: 40.2171, lng: -74.7429 },
+        destination: { name: "Buffalo, NY", lat: 42.8864, lng: -78.8784 },
+        departure_time: "2026-12-08T11:00:00.000Z",
+        load_weight_lbs: 42000,
+        interval_miles: 10,
+        mode: "demo",
+      });
+      const k2 = routeAnalysisQueryKey({
+        origin: { name: "Trenton, NJ", lat: 40.2171, lng: -74.7429 },
+        destination: { name: "Buffalo, NY", lat: 42.8864, lng: -78.8784 },
+        departure_time: "2026-12-08T11:00:00+00:00",
+        load_weight_lbs: 42000,
+        interval_miles: 10,
+        mode: "demo",
+      });
+      expect(k1).toEqual(k2);
     });
   });
 });

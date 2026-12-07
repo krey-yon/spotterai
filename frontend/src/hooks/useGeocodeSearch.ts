@@ -1,58 +1,39 @@
 import { useCallback, useEffect, useState } from "react";
-import { searchLocations } from "../lib/api";
-import type { GeocodeResult } from "../types/routing";
+import { useQuery } from "@tanstack/react-query";
+import { geocodeQueryOptions } from "../lib/queryClient";
 
 export function useGeocodeSearch(query: string, enabled: boolean) {
-  const [results, setResults] = useState<GeocodeResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [hasSearched, setHasSearched] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
 
   useEffect(() => {
     const trimmed = query.trim();
     if (!enabled || trimmed.length < 2) {
-      setResults([]);
-      setSearching(false);
-      setHasSearched(false);
-      setError(null);
+      setDebouncedQuery("");
       return;
     }
 
-    const controller = new AbortController();
-    setSearching(true);
-    setError(null);
-
-    const timer = window.setTimeout(async () => {
-      try {
-        const matches = await searchLocations(trimmed, controller.signal);
-        if (!controller.signal.aborted) {
-          setResults(matches);
-          setHasSearched(true);
-          setError(null);
-          setSearching(false);
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setResults([]);
-          setHasSearched(true);
-          setError("Location search unavailable");
-          setSearching(false);
-        }
-      }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed);
     }, 200);
 
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
+    return () => window.clearTimeout(timer);
   }, [query, enabled]);
 
+  const active = enabled && debouncedQuery.length >= 2;
+  const geocodeQuery = useQuery({
+    ...geocodeQueryOptions(debouncedQuery),
+    enabled: active,
+  });
+
   const clearResults = useCallback(() => {
-    setResults([]);
-    setHasSearched(false);
-    setError(null);
-    setSearching(false);
+    setDebouncedQuery("");
   }, []);
 
-  return { results, searching, hasSearched, error, clearResults };
+  return {
+    results: active ? (geocodeQuery.data ?? []) : [],
+    searching: active && geocodeQuery.isFetching,
+    hasSearched: active && (geocodeQuery.isFetched || geocodeQuery.isError),
+    error: active && geocodeQuery.isError ? "Location search unavailable" : null,
+    clearResults,
+  };
 }

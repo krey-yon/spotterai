@@ -58,12 +58,20 @@ interface TopBarProps {
   mode: DataMode;
   onSelectMode: (nextMode: DataMode) => void;
   onSelectLane: (lane: PresetLane) => void;
+  onPrefetchMode?: (nextMode: DataMode) => void;
+  onPrefetchLane?: (lane: PresetLane) => void;
 }
 
 const VIEWPORT_MARGIN = 12;
 const DRAG_THRESHOLD_PX = 5;
 
-export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
+export function TopBar({
+  mode,
+  onSelectMode,
+  onSelectLane,
+  onPrefetchMode,
+  onPrefetchLane,
+}: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -234,6 +242,12 @@ export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
                   onSelectMode("demo");
                   setMenuOpen(false);
                 }}
+                onMouseEnter={() => {
+                  if (mode !== "demo") onPrefetchMode?.("demo");
+                }}
+                onFocus={() => {
+                  if (mode !== "demo") onPrefetchMode?.("demo");
+                }}
                 className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
                   mode === "demo"
                     ? "border-[#1D5FD1] bg-[#EFF6FF] text-[#1D5FD1]"
@@ -248,6 +262,12 @@ export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
                 onClick={() => {
                   onSelectMode("live");
                   setMenuOpen(false);
+                }}
+                onMouseEnter={() => {
+                  if (mode !== "live") onPrefetchMode?.("live");
+                }}
+                onFocus={() => {
+                  if (mode !== "live") onPrefetchMode?.("live");
                 }}
                 className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
                   mode === "live"
@@ -279,6 +299,8 @@ export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
                   onSelectLane(lane);
                   setMenuOpen(false);
                 }}
+                onMouseEnter={() => onPrefetchLane?.(lane)}
+                onFocus={() => onPrefetchLane?.(lane)}
                 className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-100"
               >
                 <span className="truncate font-medium text-slate-800">
