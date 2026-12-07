@@ -265,7 +265,7 @@ export function RouteComparisonTable({
                 setSortCol("recommended");
                 setSortDir("asc");
               }}
-              className="rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#1D5FD1] transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+              className="rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#1D5FD1] transition-colors hover:bg-blue-50 focus:outline-none"
             >
               Reset
             </button>
@@ -276,7 +276,7 @@ export function RouteComparisonTable({
               type="button"
               onClick={onInspectWorst}
               title={inspectLabel ?? undefined}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 focus:outline-none"
             >
               <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
               <span>Inspect worst stretch</span>
@@ -333,7 +333,7 @@ export function RouteComparisonTable({
         aria-label="Route metrics"
         tabIndex={0}
         onAnimationEnd={() => setRevealing(false)}
-        className={`overflow-x-auto transition-opacity ${
+        className={`overflow-x-auto transition-opacity focus:outline-none ${
           hasFormErrors
             ? "opacity-55"
             : loading && routes.length > 0
@@ -347,7 +347,7 @@ export function RouteComparisonTable({
               <th scope="col" className="w-7 py-2 pl-4 pr-1.5">#</th>
               <th scope="col" className="px-1.5 py-2">Route</th>
               <th scope="col" aria-sort={ariaSortFor("distance")} className="text-right">
-                <button type="button" onClick={() => toggleSort("distance")} className="table-sort">
+                <button type="button" onClick={() => toggleSort("distance")} className="table-sort focus:outline-none">
                   Distance <SortIcon col="distance" />
                 </button>
               </th>
@@ -359,7 +359,7 @@ export function RouteComparisonTable({
                 <button
                   type="button"
                   onClick={() => toggleSort("severe")}
-                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
+                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus:outline-none ${
                     sortCol === "severe" ? "font-bold text-[#1D5FD1]" : ""
                   }`}
                 >
@@ -375,7 +375,7 @@ export function RouteComparisonTable({
                 <button
                   type="button"
                   onClick={() => toggleSort("high")}
-                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
+                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus:outline-none ${
                     sortCol === "high" ? "font-bold text-[#1D5FD1]" : ""
                   }`}
                 >
@@ -391,7 +391,7 @@ export function RouteComparisonTable({
                 <button
                   type="button"
                   onClick={() => toggleSort("duration")}
-                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
+                  className={`inline-flex items-center gap-1 hover:text-slate-900 focus:outline-none ${
                     sortCol === "duration" ? "font-bold text-[#1D5FD1]" : ""
                   }`}
                 >
@@ -459,7 +459,7 @@ export function RouteComparisonTable({
                       aria-label={`Select ${route.code} ${route.role_title}`}
                       checked={selected}
                       onChange={() => onSelectRoute(route.id)}
-                      className="comparison-radio cursor-pointer align-middle"
+                      className="comparison-radio cursor-pointer align-middle focus:outline-none"
                       style={{ accentColor: route.badge_color }}
                     />
                   </td>

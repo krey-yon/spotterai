@@ -54,7 +54,7 @@ export class MapErrorBoundary extends Component<
           <button
             type="button"
             onClick={this.handleRetry}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#1D5FD1] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#174EB0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#1D5FD1] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#174EB0] focus:outline-none"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Retry map

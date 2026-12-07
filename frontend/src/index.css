@@ -575,9 +575,13 @@ input[type="range"].rw-slider {
   background-color: white;
 }
 
-.dashboard-shell :is(button, select, input, summary, [tabindex="0"]):focus-visible {
-  outline: 2px solid var(--rw-brand);
-  outline-offset: 2px;
+.dashboard-shell :is(button, select, input, textarea, summary, [tabindex]):focus,
+.dashboard-shell :is(button, select, input, textarea, summary, [tabindex]):focus-visible,
+.maplibregl-canvas:focus,
+.maplibregl-canvas:focus-visible,
+.maplibregl-popup-close-button:focus,
+.maplibregl-popup-close-button:focus-visible {
+  outline: none;
 }
 
 @media (min-width: 768px) {

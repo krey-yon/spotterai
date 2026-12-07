@@ -303,7 +303,7 @@ export function ControlBar({
             onFocus={onPrefetchSwap}
             title="Swap origin and destination"
             aria-label="Swap origin and destination"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none"
           >
             <span className="t-icon-swap" data-state={swapIconState} aria-hidden="true">
               <span className="t-icon" data-icon="a">
@@ -366,10 +366,8 @@ export function ControlBar({
               }}
               onBlur={() => setEditingDate(false)}
               autoFocus
-              className={`h-9 w-full rounded-lg border bg-white px-2.5 text-[12.5px] font-medium text-slate-900 focus:outline-none focus:ring-2 ${
-                departureError
-                  ? "border-red-500 focus:border-red-600 focus:ring-red-200"
-                  : "border-[#1D5FD1] focus:ring-[#1D5FD1]/20"
+              className={`h-9 w-full rounded-lg border bg-white px-2.5 text-[12.5px] font-medium text-slate-900 focus:outline-none ${
+                departureError ? "border-red-500" : "border-slate-300"
               }`}
             />
           ) : (
@@ -380,7 +378,7 @@ export function ControlBar({
               aria-describedby={departureError ? "departure-input-error" : undefined}
               title="Select departure date and time (Eastern Time)"
               onClick={() => setEditingDate(true)}
-              className={`route-form-departure flex h-9 w-full items-center gap-2 rounded-lg border bg-white px-2.5 text-left text-[13px] font-medium text-slate-900 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] ${
+              className={`route-form-departure flex h-9 w-full items-center gap-2 rounded-lg border bg-white px-2.5 text-left text-[13px] font-medium text-slate-900 hover:border-slate-400 focus:outline-none ${
                 departureError ? "border-red-500" : "border-slate-300"
               }`}
             >
@@ -426,10 +424,8 @@ export function ControlBar({
               onFocus={handleWeightFocus}
               onChange={(e) => handleWeightChange(e.target.value)}
               onBlur={handleWeightBlur}
-              className={`h-9 w-full rounded-lg border bg-white pl-8 pr-7 text-[13px] font-medium text-slate-900 tabular-nums focus:outline-none focus:ring-2 ${
-                weightError
-                  ? "border-red-500 focus:border-red-600 focus:ring-red-200"
-                  : "border-slate-300 focus:border-[#1D5FD1] focus:ring-[#1D5FD1]/20"
+              className={`h-9 w-full rounded-lg border bg-white pl-8 pr-7 text-[13px] font-medium text-slate-900 tabular-nums focus:outline-none ${
+                weightError ? "border-red-500" : "border-slate-300"
               }`}
             />
             <span className="pointer-events-none absolute right-2.5 text-xs font-medium text-slate-600">
@@ -462,7 +458,7 @@ export function ControlBar({
                   onFocus={() => {
                     if (val !== intervalMiles) onPrefetchInterval?.(val);
                   }}
-                  className={`min-w-0 flex-1 whitespace-nowrap px-1.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${
+                  className={`min-w-0 flex-1 whitespace-nowrap px-1.5 text-xs font-medium tabular-nums transition-colors focus:outline-none ${
                     idx > 0 ? "border-l border-slate-200" : ""
                   } ${
                     active
@@ -482,7 +478,7 @@ export function ControlBar({
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#1D5FD1] px-4 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#174EB0] disabled:cursor-wait disabled:bg-slate-600 disabled:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-1"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#1D5FD1] px-4 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#174EB0] disabled:cursor-wait disabled:bg-slate-600 disabled:text-white focus:outline-none"
           >
             <RouteIcon className="h-4 w-4" aria-hidden="true" />
             <span>
@@ -499,7 +495,7 @@ export function ControlBar({
               onClick={onCancel}
               aria-label="Cancel calculation"
               title="Cancel active calculation"
-              className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+              className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Cancel</span>

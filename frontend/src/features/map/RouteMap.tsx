@@ -895,7 +895,7 @@ export function RouteMap({
           type="button"
           onClick={onTogglePlay}
           aria-label={isPlaying ? "Pause forecast playback" : "Play forecast playback"}
-          className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+          className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus:outline-none"
         >
           <span className="t-icon-swap" data-state={isPlaying ? "b" : "a"} aria-hidden="true">
             <span className="t-icon" data-icon="a">
@@ -912,7 +912,7 @@ export function RouteMap({
             type="button"
             onClick={() => onHourChange(0)}
             title="Jump to departure (+0h)"
-            className="text-xs font-medium text-slate-600 tabular-nums hover:text-[#1D5FD1] focus-visible:outline-none focus-visible:underline"
+            className="text-xs font-medium text-slate-600 tabular-nums hover:text-[#1D5FD1] focus:outline-none"
           >
             0h
           </button>
@@ -924,7 +924,7 @@ export function RouteMap({
             value={hourOffset}
             aria-label="Forecast hour offset (0 to 48 hours)"
             onChange={(e) => onHourChange(Number(e.target.value))}
-            className="rw-slider w-full cursor-pointer"
+            className="rw-slider w-full cursor-pointer focus:outline-none"
             style={{ "--forecast-progress": `${hourOffset / 48 * 100}%` } as CSSProperties}
           />
           <span className="text-xs font-medium text-slate-600 tabular-nums">48h</span>
@@ -935,7 +935,7 @@ export function RouteMap({
           title="Select forecast overlay hour (0–48h)"
           value={hourOffset}
           onChange={(e) => onHourChange(Number(e.target.value))}
-          className="forecast-select h-7 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 tabular-nums"
+          className="forecast-select h-7 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 tabular-nums focus:outline-none"
         >
           {Array.from({ length: 49 }, (_, hr) => {
             const frame = heatmapFrames[hr];
@@ -956,7 +956,7 @@ export function RouteMap({
             type="button"
             aria-label="Zoom in"
             onClick={() => mapRef.current?.zoomIn()}
-            className="flex h-8 w-8 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1]"
+            className="flex h-8 w-8 items-center justify-center border-b border-slate-200 text-slate-700 hover:bg-slate-50 focus:outline-none"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -964,7 +964,7 @@ export function RouteMap({
             type="button"
             aria-label="Zoom out"
             onClick={() => mapRef.current?.zoomOut()}
-            className="flex h-8 w-8 items-center justify-center text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1]"
+            className="flex h-8 w-8 items-center justify-center text-slate-700 hover:bg-slate-50 focus:outline-none"
           >
             <Minus className="h-4 w-4" />
           </button>
@@ -978,7 +978,7 @@ export function RouteMap({
             onClick={() => setLegendOpen((prev) => !prev)}
             aria-expanded={legendOpen}
             aria-label="Route Weather (Next 48h)"
-            className="map-legend-toggle"
+            className="map-legend-toggle focus:outline-none"
           >
             <span>{legendOpen ? "Forecast map" : "Map legend"}</span>
             {legendOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}

@@ -449,7 +449,7 @@ export function FallbackCorridorMap({
               onCloseCheckpoint?.();
             }
           }}
-          className="absolute right-3 bottom-3 z-20 w-[265px] rounded-xl border border-slate-200 bg-white/95 p-3 text-xs text-slate-900 shadow-lg backdrop-blur-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+          className="absolute right-3 bottom-3 z-20 w-[265px] rounded-xl border border-slate-200 bg-white/95 p-3 text-xs text-slate-900 shadow-lg backdrop-blur-xs focus:outline-none"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -465,7 +465,7 @@ export function FallbackCorridorMap({
               type="button"
               aria-label="Close checkpoint inspection"
               onClick={() => onCloseCheckpoint?.()}
-              className="rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+              className="rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:outline-none"
             >
               <X className="h-3.5 w-3.5" />
             </button>

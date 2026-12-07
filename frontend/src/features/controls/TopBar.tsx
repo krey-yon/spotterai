@@ -224,7 +224,7 @@ export function TopBar({
         }
         className={`inline-flex select-none touch-none items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold shadow-lg shadow-slate-900/15 ring-1 ring-slate-900/10 transition-transform ${
           isDragging ? "cursor-grabbing scale-[1.02]" : "cursor-grab"
-        } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-2 ${
+        } focus:outline-none ${
           mode === "demo"
             ? "bg-slate-900 text-white hover:bg-slate-800"
             : "bg-emerald-600 text-white hover:bg-emerald-700"
@@ -268,7 +268,7 @@ export function TopBar({
                 onFocus={() => {
                   if (mode !== "demo") onPrefetchMode?.("demo");
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold focus:outline-none ${
                   mode === "demo"
                     ? "border-[#1D5FD1] bg-[#EFF6FF] text-[#1D5FD1]"
                     : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -290,7 +290,7 @@ export function TopBar({
                 onFocus={() => {
                   if (mode !== "live") onPrefetchMode?.("live");
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold focus:outline-none ${
                   mode === "live"
                     ? "border-emerald-600 bg-emerald-50 text-emerald-700"
                     : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -322,7 +322,7 @@ export function TopBar({
                 }}
                 onMouseEnter={() => onPrefetchLane?.(lane)}
                 onFocus={() => onPrefetchLane?.(lane)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-100"
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 focus:outline-none"
               >
                 <span className="truncate font-medium text-slate-800">
                   {lane.label}

@@ -186,7 +186,7 @@ export function CheckpointDetailPanel({
                   ? "Show first 10 checkpoints"
                   : `View all ${visibleCheckpoints.length} checkpoints`
               }
-              className="inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-[#1D5FD1] transition-colors hover:border-blue-200 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+              className="inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-[#1D5FD1] transition-colors hover:border-blue-200 hover:bg-blue-50 focus:outline-none"
             >
               {expandedAll ? "Show 10" : "View all"}
             </button>
@@ -196,7 +196,7 @@ export function CheckpointDetailPanel({
               <summary
                 aria-label="Checkpoint options"
                 title="Checkpoint options"
-                className="dashboard-icon-button list-none"
+                className="dashboard-icon-button list-none focus:outline-none"
                 onKeyDown={(event) => {
                   if (event.key === "Escape") closeOptions();
                 }}
@@ -221,7 +221,7 @@ export function CheckpointDetailPanel({
                           type="button"
                           aria-pressed={!hazardsOnly}
                           onClick={() => setHazardsOnly(false)}
-                          className={`px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${
+                          className={`px-2.5 py-1 text-xs font-semibold transition-colors focus:outline-none ${
                             !hazardsOnly
                               ? "bg-slate-800 text-white"
                               : "bg-white text-slate-700 hover:bg-slate-50"
@@ -233,7 +233,7 @@ export function CheckpointDetailPanel({
                           type="button"
                           aria-pressed={hazardsOnly}
                           onClick={() => setHazardsOnly(true)}
-                          className={`border-l border-slate-200 px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1D5FD1] ${
+                          className={`border-l border-slate-200 px-2.5 py-1 text-xs font-semibold transition-colors focus:outline-none ${
                             hazardsOnly
                               ? "bg-slate-800 text-white"
                               : "bg-white text-slate-700 hover:bg-slate-50"
@@ -248,7 +248,7 @@ export function CheckpointDetailPanel({
                     <button
                       type="button"
                       onClick={handleJumpToWorstStretch}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 focus:outline-none"
                     >
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                       <span>Jump to worst stretch</span>
@@ -292,7 +292,7 @@ export function CheckpointDetailPanel({
             aria-label={collapsed ? "Expand checkpoint panel" : "Collapse checkpoint panel"}
             aria-expanded={!collapsed}
             onClick={() => setCollapsed((prev) => !prev)}
-            className="dashboard-icon-button"
+            className="dashboard-icon-button focus:outline-none"
           >
             {collapsed ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
           </button>
@@ -316,7 +316,7 @@ export function CheckpointDetailPanel({
           aria-label="Checkpoint rows"
           tabIndex={0}
           onAnimationEnd={() => setRevealing(false)}
-          className={`checkpoint-scroll transition-opacity ${
+          className={`checkpoint-scroll transition-opacity focus:outline-none ${
             hasFormErrors ? "opacity-55 " : ""
           }${expandedAll ? "overflow-x-auto" : "overflow-auto"}${
             revealing ? " t-skeleton-reveal" : ""
@@ -407,7 +407,7 @@ export function CheckpointDetailPanel({
                       }
                     }}
                     aria-pressed={selected}
-                    className={`cursor-pointer hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1D5FD1] ${selected ? "bg-blue-50" : ""}`}
+                    className={`cursor-pointer hover:bg-slate-50 focus:outline-none ${selected ? "bg-blue-50" : ""}`}
                   >
                     <td className="text-center tabular-nums text-slate-600">{cp.index}</td>
                     <td title={cp.label}>

@@ -355,10 +355,8 @@ export function LocationCombobox({
           }}
           className={`h-9 w-full rounded-lg border bg-white pl-8 ${
             verified && text ? "pr-12" : text ? "pr-7" : "pr-3"
-          } text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 ${
-            error
-              ? "border-red-500 focus:border-red-600 focus:ring-red-200"
-              : "border-slate-300 focus:border-[#1D5FD1] focus:ring-[#1D5FD1]/20"
+          } text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none ${
+            error ? "border-red-500" : "border-slate-300"
           }`}
         />
 
@@ -381,7 +379,7 @@ export function LocationCombobox({
               setActiveIndex(-1);
               inputRef.current?.focus();
             }}
-            className="absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            className="absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus:outline-none"
           >
             <X className="h-3.5 w-3.5" />
           </button>
