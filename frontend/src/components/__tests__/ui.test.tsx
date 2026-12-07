@@ -576,14 +576,14 @@ describe("Route Weather UI components", () => {
         />,
       );
 
-      expect(screen.getByText(/Showing 10 of 15 checkpoints/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Showing 10 of 15 checkpoints/i)).not.toBeInTheDocument();
       expect(screen.getAllByRole("button", { name: /Inspect checkpoint/i })).toHaveLength(10);
 
-      fireEvent.click(screen.getAllByRole("button", { name: /Show all 15/i }).at(-1)!);
+      fireEvent.click(screen.getByRole("button", { name: /View all/i }));
       expect(screen.getAllByRole("button", { name: /Inspect checkpoint/i })).toHaveLength(15);
-      expect(screen.getAllByRole("button", { name: /Show 10/i }).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByRole("button", { name: /Show 10/i })).toBeInTheDocument();
 
-      fireEvent.click(screen.getAllByRole("button", { name: /Show 10/i }).at(-1)!);
+      fireEvent.click(screen.getByRole("button", { name: /Show 10/i }));
       expect(screen.getAllByRole("button", { name: /Inspect checkpoint/i })).toHaveLength(10);
 
       rerender(
@@ -630,14 +630,18 @@ describe("Route Weather UI components", () => {
       expect(onSelectRecommended).toHaveBeenCalledTimes(1);
     });
 
-    it("renders TopBar as a Floating Action Button without header logo/title and switches modes/lanes", () => {
+    it("renders TopBar as a draggable corner Floating Action Button without header logo/title", () => {
       const onSelectMode = vi.fn();
       const onSelectLane = vi.fn();
-      render(
+      const { container } = render(
         <TopBar mode="demo" onSelectMode={onSelectMode} onSelectLane={onSelectLane} />,
       );
 
       expect(screen.queryByRole("heading", { name: /Route Weather/i })).not.toBeInTheDocument();
+
+      const fabContainer = container.firstElementChild as HTMLElement;
+      expect(fabContainer.className).toContain("bottom-4");
+      expect(fabContainer.className).toContain("right-4");
 
       const fabTrigger = screen.getByRole("button", { name: /Demo replay/i });
       fireEvent.click(fabTrigger);
@@ -651,6 +655,20 @@ describe("Route Weather UI components", () => {
       fireEvent.click(fabTrigger);
       fireEvent.click(screen.getByRole("menuitem", { name: /Champaign, IL → Chicago, IL/i }));
       expect(onSelectLane).toHaveBeenCalledTimes(1);
+
+      // Simulate pointer drag > 5px: repositions FAB and swallows post-drag click
+      fireEvent.pointerDown(fabTrigger, { clientX: 100, clientY: 100, button: 0 });
+      fireEvent.pointerMove(window, { clientX: 220, clientY: 240 });
+      fireEvent.pointerUp(window);
+      fireEvent.click(fabTrigger);
+
+      expect(fabContainer.style.left).toBe("120px");
+      expect(fabContainer.style.top).toBe("140px");
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      // Clicking after drag opens menu normally
+      fireEvent.click(fabTrigger);
+      expect(screen.getByRole("menu")).toBeInTheDocument();
     });
   });
 });

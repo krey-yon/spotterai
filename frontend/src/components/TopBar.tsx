@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronUp, Globe, Sparkles } from "lucide-react";
+import { ChevronUp, Globe, GripVertical, Sparkles } from "lucide-react";
 import type { DataMode, LocationValue } from "../types/routing";
 
 export interface PresetLane {
@@ -60,9 +60,16 @@ interface TopBarProps {
   onSelectLane: (lane: PresetLane) => void;
 }
 
+const VIEWPORT_MARGIN = 12;
+const DRAG_THRESHOLD_PX = 5;
+
 export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const hasDraggedRef = useRef(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -74,12 +81,96 @@ export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
     return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
-  const positionClass = import.meta.env.DEV ? "right-[76px]" : "right-5";
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!position) return;
+    const handleResize = () => {
+      const rect = menuRef.current?.getBoundingClientRect();
+      const width = rect?.width ?? 148;
+      const height = rect?.height ?? 36;
+      setPosition((prev) => {
+        if (!prev) return null;
+        return {
+          x: Math.min(Math.max(VIEWPORT_MARGIN, prev.x), Math.max(VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN)),
+          y: Math.min(Math.max(VIEWPORT_MARGIN, prev.y), Math.max(VIEWPORT_MARGIN, window.innerHeight - height - VIEWPORT_MARGIN)),
+        };
+      });
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [position !== null]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const container = menuRef.current;
+    if (!container) return;
+
+    dragCleanupRef.current?.();
+    hasDraggedRef.current = false;
+
+    const rect = container.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startLeft = rect.left;
+    const startTop = rect.top;
+    const fabWidth = rect.width || 148;
+    const fabHeight = rect.height || 36;
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      if (!hasDraggedRef.current && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+        hasDraggedRef.current = true;
+        setIsDragging(true);
+        setMenuOpen(false);
+      }
+      if (hasDraggedRef.current) {
+        const clampedX = Math.min(
+          Math.max(VIEWPORT_MARGIN, startLeft + dx),
+          Math.max(VIEWPORT_MARGIN, window.innerWidth - fabWidth - VIEWPORT_MARGIN),
+        );
+        const clampedY = Math.min(
+          Math.max(VIEWPORT_MARGIN, startTop + dy),
+          Math.max(VIEWPORT_MARGIN, window.innerHeight - fabHeight - VIEWPORT_MARGIN),
+        );
+        setPosition({ x: clampedX, y: clampedY });
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
+      dragCleanupRef.current = null;
+    };
+
+    const handlePointerUp = () => {
+      setIsDragging(false);
+      cleanup();
+    };
+
+    dragCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerUp);
+  };
+
+  const openDownward = position ? position.y < window.innerHeight / 2 : false;
+  const alignLeft = position ? position.x < window.innerWidth / 2 : false;
+  const menuPositionClass = `${
+    openDownward ? "top-full mt-2.5" : "bottom-full mb-2.5"
+  } ${alignLeft ? "left-0" : "right-0"}`;
 
   return (
     <div
       ref={menuRef}
-      className={`fixed bottom-4 ${positionClass} z-50`}
+      style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
+      className={`fixed z-50 ${position ? "" : "bottom-4 right-4"}`}
       onKeyDown={(event) => {
         if (event.key === "Escape" && menuOpen) {
           setMenuOpen(false);
@@ -89,20 +180,30 @@ export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
     >
       <button
         type="button"
-        onClick={() => setMenuOpen((prev) => !prev)}
+        onPointerDown={handlePointerDown}
+        onClick={() => {
+          if (hasDraggedRef.current) {
+            hasDraggedRef.current = false;
+            return;
+          }
+          setMenuOpen((prev) => !prev);
+        }}
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         title={
           mode === "demo"
-            ? "Synthetic winter storm replay. Choose a data source or preset lane."
-            : "Live OSRM and Open-Meteo. Choose a data source or preset lane."
+            ? "Drag to move. Click to choose a data source or preset lane."
+            : "Drag to move. Live OSRM and Open-Meteo — click to switch source or lane."
         }
-        className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold shadow-lg shadow-slate-900/15 ring-1 ring-slate-900/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-2 ${
+        className={`inline-flex select-none touch-none items-center gap-1.5 rounded-full px-3.5 py-2.5 text-xs font-semibold shadow-lg shadow-slate-900/15 ring-1 ring-slate-900/10 transition-transform ${
+          isDragging ? "cursor-grabbing scale-[1.02]" : "cursor-grab"
+        } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-2 ${
           mode === "demo"
             ? "bg-slate-900 text-white hover:bg-slate-800"
             : "bg-emerald-600 text-white hover:bg-emerald-700"
         }`}
       >
+        <GripVertical className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
         {mode === "demo" ? (
           <Sparkles className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
         ) : (
@@ -120,7 +221,7 @@ export function TopBar({ mode, onSelectMode, onSelectLane }: TopBarProps) {
       {menuOpen && (
         <div
           role="menu"
-          className="absolute right-0 bottom-full mb-2.5 w-76 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          className={`absolute ${menuPositionClass} w-76 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl`}
         >
           <div className="border-b border-slate-100 bg-slate-50 px-3 py-2.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">

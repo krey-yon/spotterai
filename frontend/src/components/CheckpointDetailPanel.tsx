@@ -111,7 +111,7 @@ export function CheckpointDetailPanel({
       ? visibleCheckpoints
       : visibleCheckpoints.slice(0, DEFAULT_VISIBLE_ROWS);
 
-  const showOptions = hazardCheckpoints.length > 0 || hasMoreRows || Boolean(worstStretch);
+  const showOptions = hazardCheckpoints.length > 0 || Boolean(worstStretch);
 
   const closeOptions = () => {
     if (optionsRef.current) {
@@ -152,6 +152,20 @@ export function CheckpointDetailPanel({
               </h2>
             </div>
           </div>
+          {!collapsed && hasMoreRows && (
+            <button
+              type="button"
+              onClick={() => setExpandedAll((prev) => !prev)}
+              title={
+                expandedAll
+                  ? "Show first 10 checkpoints"
+                  : `View all ${visibleCheckpoints.length} checkpoints`
+              }
+              className="inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-[#1D5FD1] transition-colors hover:border-blue-200 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            >
+              {expandedAll ? "Show 10" : "View all"}
+            </button>
+          )}
           {!collapsed && showOptions && (
             <details ref={optionsRef} className="checkpoint-options">
               <summary
@@ -203,18 +217,6 @@ export function CheckpointDetailPanel({
                           Hazards ({hazardCheckpoints.length})
                         </button>
                       </div>
-                    )}
-                    {hasMoreRows && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setExpandedAll((prev) => !prev);
-                          closeOptions();
-                        }}
-                        className="inline-flex shrink-0 items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
-                      >
-                        {expandedAll ? "Show 10" : `Show all ${visibleCheckpoints.length}`}
-                      </button>
                     )}
                   </div>
                   {worstStretch && (
@@ -377,20 +379,6 @@ export function CheckpointDetailPanel({
               })}
             </tbody>
           </table>
-        </div>
-      )}
-      {!collapsed && hasMoreRows && (
-        <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-50/70 px-3 py-1.5 text-[11.5px] text-slate-600 rounded-b-[calc(var(--rw-radius)-1px)]">
-          <span className="tabular-nums">
-            Showing {displayedCheckpoints.length} of {visibleCheckpoints.length} checkpoints
-          </span>
-          <button
-            type="button"
-            onClick={() => setExpandedAll((prev) => !prev)}
-            className="font-semibold text-[#1D5FD1] hover:text-[#174EB0] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] rounded"
-          >
-            {expandedAll ? "Show 10" : `Show all ${visibleCheckpoints.length}`}
-          </button>
         </div>
       )}
     </section>
