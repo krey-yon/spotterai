@@ -5,6 +5,19 @@ from datetime import UTC, datetime
 from rest_framework import serializers
 
 
+class GeocodeQuerySerializer(serializers.Serializer):
+    q = serializers.CharField(max_length=160, required=False, allow_blank=True, default="")
+    limit = serializers.IntegerField(min_value=1, max_value=8, required=False)
+    page = serializers.IntegerField(min_value=1, max_value=20, required=False, default=1)
+    page_size = serializers.IntegerField(min_value=1, max_value=8, required=False)
+
+    def validate(self, attrs: dict) -> dict:
+        page_size = attrs.get("page_size") or attrs.get("limit") or 5
+        attrs["effective_page_size"] = page_size
+        attrs["q"] = str(attrs.get("q") or "").strip()
+        return attrs
+
+
 class LocationInputSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=160, required=False, allow_blank=True)
     label = serializers.CharField(max_length=160, required=False, allow_blank=True)

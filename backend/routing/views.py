@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import math
 from datetime import UTC, datetime
 from typing import Any
 
+from django.core.cache import cache
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from .errors import api_error_response, attach_contract_headers
 from .geometry import build_corridor_grid, build_route_segments, sample_route_checkpoints
 from .risk import (
     evaluate_checkpoint_risk,
@@ -15,7 +20,8 @@ from .risk import (
     summarize_route_risk,
     unknown_checkpoint_risk,
 )
-from .serializers import AnalyzeRoutesRequestSerializer
+from .schema import build_openapi_schema
+from .serializers import AnalyzeRoutesRequestSerializer, GeocodeQuerySerializer
 from .services import (
     DirectionsError,
     GeocodingError,
@@ -29,29 +35,82 @@ from .services import (
     resolve_location,
 )
 
+IDEMPOTENCY_IN_PROGRESS_TTL = 600
+IDEMPOTENCY_RESULT_TTL = 3600
+
 
 @api_view(["GET"])
 def health_view(_request: Request) -> Response:
-    return Response(
+    resp = Response(
         {
             "status": "ok",
             "service": "route-weather-api",
             "timestamp_utc": datetime.now(UTC).isoformat(),
         }
     )
+    return attach_contract_headers(resp)
+
+
+@api_view(["GET"])
+def schema_view(_request: Request) -> Response:
+    resp = Response(build_openapi_schema(), status=status.HTTP_200_OK)
+    resp["Cache-Control"] = "public, max-age=3600"
+    return attach_contract_headers(resp)
 
 
 @api_view(["GET"])
 def geocode_view(request: Request) -> Response:
-    q = str(request.query_params.get("q", "")).strip()
+    serializer = GeocodeQuerySerializer(data=request.query_params)
+    if not serializer.is_valid():
+        return api_error_response(
+            "VALIDATION_ERROR",
+            "Invalid location search parameters.",
+            status.HTTP_400_BAD_REQUEST,
+            details=serializer.errors,
+        )
+
+    params = serializer.validated_data
+    q: str = params["q"]
+    page: int = params["page"]
+    page_size: int = params["effective_page_size"]
+
     if len(q) < 2:
-        return Response({"results": []})
-    try:
-        limit = min(8, max(1, int(request.query_params.get("limit", 5))))
-    except ValueError:
-        limit = 5
-    results = geocode_query(q, limit=limit)
-    return Response({"results": results})
+        resp = Response(
+            {
+                "results": [],
+                "pagination": {
+                    "page": page,
+                    "page_size": page_size,
+                    "total_items": 0,
+                    "total_pages": 0,
+                    "has_more": False,
+                },
+            }
+        )
+        resp["Cache-Control"] = "public, max-age=300"
+        return attach_contract_headers(resp)
+
+    fetch_limit = min(24, page * page_size + 1)
+    all_results = geocode_query(q, limit=fetch_limit)
+    total_items = len(all_results)
+    start = (page - 1) * page_size
+    sliced = all_results[start : start + page_size]
+    total_pages = math.ceil(total_items / page_size) if total_items > 0 else 0
+
+    resp = Response(
+        {
+            "results": sliced,
+            "pagination": {
+                "page": page,
+                "page_size": page_size,
+                "total_items": total_items,
+                "total_pages": total_pages,
+                "has_more": page < total_pages,
+            },
+        }
+    )
+    resp["Cache-Control"] = "public, max-age=900"
+    return attach_contract_headers(resp)
 
 
 def _analyze_live_routes(
@@ -161,26 +220,94 @@ def _analyze_live_routes(
     }
 
 
+def _canonical_request_hash(data: dict[str, Any]) -> str:
+    canonical = {
+        "origin": data["origin"],
+        "destination": data["destination"],
+        "departure_time": data["departure_time"].astimezone(UTC).isoformat(),
+        "load_weight_lbs": float(data["load_weight_lbs"]),
+        "interval_miles": int(data["interval_miles"]),
+        "mode": data["mode"],
+    }
+    encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
 @api_view(["POST"])
 def analyze_routes_view(request: Request) -> Response:
+    raw_idem_key = request.headers.get("Idempotency-Key")
+    idem_key: str | None = None
+    if raw_idem_key is not None:
+        cleaned_key = raw_idem_key.strip()
+        if not cleaned_key or len(cleaned_key) > 128:
+            return api_error_response(
+                "VALIDATION_ERROR",
+                "Idempotency-Key header must be a non-empty string up to 128 characters.",
+                status.HTTP_400_BAD_REQUEST,
+            )
+        idem_key = cleaned_key
+
     serializer = AnalyzeRoutesRequestSerializer(data=request.data)
     if not serializer.is_valid():
-        return Response(
-            {"error": "Invalid request parameters.", "details": serializer.errors},
-            status=status.HTTP_400_BAD_REQUEST,
+        return api_error_response(
+            "VALIDATION_ERROR",
+            "Invalid request parameters.",
+            status.HTTP_400_BAD_REQUEST,
+            details=serializer.errors,
         )
 
     data = serializer.validated_data
+    mode: str = data["mode"]
+    idem_cache_key: str | None = None
+    req_hash: str | None = None
+
+    if idem_key is not None:
+        req_hash = _canonical_request_hash(data)
+        key_digest = hashlib.sha256(idem_key.encode()).hexdigest()[:32]
+        idem_cache_key = f"idem:route-analysis:{key_digest}"
+        claimed = cache.add(
+            idem_cache_key,
+            {"state": "in_progress", "request_hash": req_hash},
+            timeout=IDEMPOTENCY_IN_PROGRESS_TTL,
+        )
+        if not claimed:
+            existing = cache.get(idem_cache_key)
+            if existing is not None:
+                if existing.get("request_hash") != req_hash:
+                    return api_error_response(
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "Idempotency-Key reused with a different request payload.",
+                        status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    )
+                if existing.get("state") == "in_progress":
+                    return api_error_response(
+                        "IDEMPOTENCY_IN_PROGRESS",
+                        "A request with this Idempotency-Key is already in progress.",
+                        status.HTTP_409_CONFLICT,
+                    )
+                if existing.get("state") == "succeeded" and isinstance(existing.get("body"), dict):
+                    replay_resp = Response(existing["body"], status=status.HTTP_200_OK)
+                    replay_resp["X-Idempotent-Replayed"] = "true"
+                    replay_resp["Cache-Control"] = (
+                        "public, max-age=3600" if mode == "demo" else "private, max-age=300"
+                    )
+                    return attach_contract_headers(replay_resp)
+
     try:
         origin = resolve_location(data["origin"])
         destination = resolve_location(data["destination"])
     except GeocodingError as exc:
-        return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        if idem_cache_key:
+            cache.delete(idem_cache_key)
+        return api_error_response(
+            "GEOCODING_FAILED",
+            str(exc),
+            status.HTTP_400_BAD_REQUEST,
+        )
 
     departure_utc: datetime = data["departure_time"]
     load_weight_lbs: float = float(data["load_weight_lbs"])
     interval_miles: int = int(data["interval_miles"])
-    mode: str = data["mode"]
 
     if mode == "demo":
         payload = analyze_demo_routes(
@@ -193,23 +320,34 @@ def analyze_routes_view(request: Request) -> Response:
         payload["rules_version"] = "spotter-v1"
         payload["routes_requested"] = 3
         payload["routes_returned"] = len(payload["routes"])
-        return Response(payload, status=status.HTTP_200_OK)
+    else:
+        try:
+            payload = _analyze_live_routes(
+                origin=origin,
+                destination=destination,
+                departure_utc=departure_utc,
+                load_weight_lbs=load_weight_lbs,
+                interval_miles=interval_miles,
+            )
+        except (DirectionsError, WeatherError, ValueError) as exc:
+            if idem_cache_key:
+                cache.delete(idem_cache_key)
+            return api_error_response(
+                "UPSTREAM_UNAVAILABLE",
+                str(exc),
+                status.HTTP_502_BAD_GATEWAY,
+                hint="Switch to Demo data mode or retry once external routing/weather APIs respond.",
+            )
 
-    try:
-        payload = _analyze_live_routes(
-            origin=origin,
-            destination=destination,
-            departure_utc=departure_utc,
-            load_weight_lbs=load_weight_lbs,
-            interval_miles=interval_miles,
+    if idem_cache_key and req_hash:
+        cache.set(
+            idem_cache_key,
+            {"state": "succeeded", "request_hash": req_hash, "body": payload},
+            timeout=IDEMPOTENCY_RESULT_TTL,
         )
-        return Response(payload, status=status.HTTP_200_OK)
-    except (DirectionsError, WeatherError, ValueError) as exc:
-        return Response(
-            {
-                "error": str(exc),
-                "code": "UPSTREAM_UNAVAILABLE",
-                "hint": "Switch to Demo data mode or retry once external routing/weather APIs respond.",
-            },
-            status=status.HTTP_502_BAD_GATEWAY,
-        )
+
+    resp = Response(payload, status=status.HTTP_200_OK)
+    resp["Cache-Control"] = (
+        "public, max-age=3600" if mode == "demo" else "private, max-age=300"
+    )
+    return attach_contract_headers(resp)

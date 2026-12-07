@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from routing.risk import RiskLevel, evaluate_checkpoint_risk
+from routing.validators import validate_finite_float
 
 COMPASS_DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 MAX_MATCH_GAP_SECONDS = 5400  # 90 minutes beyond forecast horizon -> Unknown
@@ -65,13 +66,13 @@ def _normalize_open_meteo_entry(entry: dict[str, Any]) -> dict[str, Any]:
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=UTC)
 
-        w_raw = winds[i] if i < len(winds) else None
-        r_raw = rains[i] if i < len(rains) else None
-        s_raw = snows[i] if i < len(snows) else None
-        wd = float(wind_dirs[i]) if i < len(wind_dirs) and wind_dirs[i] is not None else None
-        temp = float(temps[i]) if i < len(temps) and temps[i] is not None else None
+        w_val = validate_finite_float(winds[i] if i < len(winds) else None, min_val=0.0)
+        r_val = validate_finite_float(rains[i] if i < len(rains) else None, min_val=0.0)
+        s_val = validate_finite_float(snows[i] if i < len(snows) else None, min_val=0.0)
+        wd = validate_finite_float(wind_dirs[i] if i < len(wind_dirs) else None)
+        temp = validate_finite_float(temps[i] if i < len(temps) else None)
 
-        if w_raw is None or r_raw is None or s_raw is None:
+        if w_val is None or r_val is None or s_val is None:
             normalized_hours.append(
                 {
                     "time_utc": dt,
@@ -89,10 +90,10 @@ def _normalize_open_meteo_entry(entry: dict[str, Any]) -> dict[str, Any]:
             {
                 "time_utc": dt,
                 "missing": False,
-                "wind_mph": round(_convert_wind_to_mph(float(w_raw), wind_unit), 1),
+                "wind_mph": round(_convert_wind_to_mph(w_val, wind_unit), 1),
                 "wind_dir": degrees_to_compass(wd),
-                "rain_in_hr": round(_convert_precip_to_inches(float(r_raw), rain_unit), 2),
-                "snow_in_hr": round(_convert_precip_to_inches(float(s_raw), snow_unit), 2),
+                "rain_in_hr": round(_convert_precip_to_inches(r_val, rain_unit), 2),
+                "snow_in_hr": round(_convert_precip_to_inches(s_val, snow_unit), 2),
                 "temp_f": round(temp, 1) if temp is not None else None,
             }
         )

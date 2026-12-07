@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import httpx
 import pytest
 import respx
@@ -304,3 +306,191 @@ def test_honest_route_count_when_provider_returns_only_one_corridor(client: APIC
     assert body["routes_requested"] == 3
     assert body["routes_returned"] == 1
     assert len(body["routes"]) == 1
+
+
+def test_error_envelope_for_validation_method_not_allowed_and_geocoding(client: APIClient) -> None:
+    from routing.services import GeocodingError
+
+    bad_analysis = client.post(
+        "/api/route-analyses/",
+        {"origin": {"name": ""}, "destination": {"name": ""}, "mode": "bad"},
+        format="json",
+    )
+    assert bad_analysis.status_code == 400
+    assert bad_analysis.headers.get("X-API-Contract") == "route-weather-v1"
+    err = bad_analysis.json()["error"]
+    assert err["code"] == "VALIDATION_ERROR"
+    assert isinstance(err["message"], str) and err["message"]
+    assert isinstance(err.get("details"), dict)
+
+    bad_page = client.get("/api/locations/", {"q": "Chicago", "page": "0"})
+    assert bad_page.status_code == 400
+    assert bad_page.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    wrong_method = client.get("/api/route-analyses/")
+    assert wrong_method.status_code == 405
+    assert wrong_method.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
+
+    with patch(
+        "routing.views.resolve_location",
+        side_effect=GeocodingError("Unknown stop"),
+    ):
+        resp = client.post(
+            "/api/route-analyses/",
+            {
+                "origin": {"name": "Nowhere"},
+                "destination": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+                "departure_time": "2026-12-08T11:00:00Z",
+                "load_weight_lbs": 40000,
+                "interval_miles": 50,
+                "mode": "demo",
+            },
+            format="json",
+        )
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "GEOCODING_FAILED"
+
+
+def test_upstream_unavailable_error_envelope(client: APIClient) -> None:
+    from routing.services import DirectionsError
+
+    with patch(
+        "routing.views.fetch_three_routes",
+        side_effect=DirectionsError("OSRM gateway down"),
+    ):
+        resp = client.post(
+            "/api/route-analyses/",
+            {
+                "origin": {"name": "Chicago, IL", "lng": -87.6298, "lat": 41.8781},
+                "destination": {"name": "Dallas, TX", "lng": -96.797, "lat": 32.7767},
+                "departure_time": "2026-12-08T11:00:00Z",
+                "load_weight_lbs": 40000,
+                "interval_miles": 50,
+                "mode": "live",
+            },
+            format="json",
+        )
+    assert resp.status_code == 502
+    body = resp.json()["error"]
+    assert body["code"] == "UPSTREAM_UNAVAILABLE"
+    assert "hint" in body
+
+
+def test_locations_pagination_and_contract_header(client: APIClient) -> None:
+    sample_items = [
+        {"label": f"City {i}, US", "name": f"City {i}", "lng": -87.6 + i * 0.1, "lat": 41.8, "country": "US"}
+        for i in range(5)
+    ]
+    with patch("routing.views.geocode_query", return_value=sample_items):
+        resp = client.get("/api/locations/", {"q": "City", "page": "2", "page_size": "2"})
+        legacy = client.get("/api/geocode/", {"q": "City", "page": "1", "page_size": "2"})
+
+    assert resp.status_code == 200
+    assert resp.headers.get("X-API-Contract") == "route-weather-v1"
+    data = resp.json()
+    assert len(data["results"]) == 2
+    assert data["results"][0]["name"] == "City 2"
+    assert data["pagination"] == {
+        "page": 2,
+        "page_size": 2,
+        "total_items": 5,
+        "total_pages": 3,
+        "has_more": True,
+    }
+    assert legacy.status_code == 200
+    assert len(legacy.json()["results"]) == 2
+
+
+def test_route_analyses_idempotency_replay_conflict_and_in_progress(client: APIClient) -> None:
+    import hashlib
+
+    from routing.serializers import AnalyzeRoutesRequestSerializer
+    from routing.views import _canonical_request_hash
+
+    cache.clear()
+    payload = {
+        "origin": {"name": "Chicago, IL", "lng": -87.6298, "lat": 41.8781},
+        "destination": {"name": "Dallas, TX", "lng": -96.797, "lat": 32.7767},
+        "departure_time": "2026-12-08T11:00:00Z",
+        "load_weight_lbs": 40000,
+        "interval_miles": 50,
+        "mode": "demo",
+    }
+    headers = {"HTTP_IDEMPOTENCY_KEY": "idem-test-key-1"}
+
+    first = client.post("/api/route-analyses/", payload, format="json", **headers)
+    assert first.status_code == 200
+    assert first.headers.get("X-Idempotent-Replayed") is None
+
+    replay = client.post("/api/route-analyses/", payload, format="json", **headers)
+    assert replay.status_code == 200
+    assert replay.headers.get("X-Idempotent-Replayed") == "true"
+    assert replay.json() == first.json()
+
+    mutated = {**payload, "load_weight_lbs": 45000}
+    conflict = client.post("/api/route-analyses/", mutated, format="json", **headers)
+    assert conflict.status_code == 422
+    assert conflict.json()["error"]["code"] == "IDEMPOTENCY_KEY_REUSED"
+
+    in_flight_key = "idem-in-flight"
+    ser = AnalyzeRoutesRequestSerializer(data=payload)
+    assert ser.is_valid()
+    req_hash = _canonical_request_hash(ser.validated_data)
+    key_digest = hashlib.sha256(in_flight_key.encode()).hexdigest()[:32]
+    cache.set(
+        f"idem:route-analysis:{key_digest}",
+        {"state": "in_progress", "request_hash": req_hash},
+        timeout=30,
+    )
+
+    in_flight = client.post(
+        "/api/route-analyses/",
+        payload,
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=in_flight_key,
+    )
+    assert in_flight.status_code == 409
+    assert in_flight.json()["error"]["code"] == "IDEMPOTENCY_IN_PROGRESS"
+
+
+def test_schema_endpoint_returns_openapi_contract(client: APIClient) -> None:
+    resp = client.get("/api/schema/")
+    assert resp.status_code == 200
+    assert resp.headers.get("X-API-Contract") == "route-weather-v1"
+    schema = resp.json()
+    assert schema["openapi"] == "3.1.0"
+    for path in ["/api/locations/", "/api/route-analyses/", "/api/geocode/", "/api/routes/analyze/"]:
+        assert path in schema["paths"]
+    assert "ApiError" in schema["components"]["schemas"]
+
+
+def test_upstream_boundary_validation_rejects_invalid_coords_and_nan(client: APIClient) -> None:
+    from routing.services.geocoding import _format_photon_feature
+    from routing.services.weather import _normalize_open_meteo_entry
+
+    assert (
+        _format_photon_feature(
+            {"geometry": {"coordinates": [-87.6, 999]}, "properties": {"name": "Bad"}}
+        )
+        is None
+    )
+
+    normalized = _normalize_open_meteo_entry(
+        {
+            "latitude": 41.8,
+            "longitude": -87.6,
+            "hourly": {
+                "time": ["2026-12-08T11:00"],
+                "temperature_2m": [float("nan")],
+                "wind_speed_10m": [-5.0],
+                "wind_direction_10m": [180.0],
+                "rain": [float("inf")],
+                "snowfall": [0.0],
+            },
+        }
+    )
+    hour = normalized["hours"][0]
+    assert hour["missing"] is True
+    assert hour["temp_f"] is None
+    assert hour["wind_mph"] is None
+    assert hour["rain_in_hr"] is None

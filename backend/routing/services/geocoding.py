@@ -7,6 +7,8 @@ import httpx
 from django.conf import settings
 from django.core.cache import cache
 
+from routing.validators import sanitize_text, validate_lng_lat
+
 US_CITY_FALLBACKS: list[dict[str, Any]] = [
     {"name": "Trenton, NJ", "label": "Trenton, NJ", "subtitle": "Mercer County, New Jersey, US", "place_type": "City", "lng": -74.7429, "lat": 40.2171},
     {"name": "Buffalo, NY", "label": "Buffalo, NY", "subtitle": "Erie County, New York, US", "place_type": "City", "lng": -78.8784, "lat": 42.8864},
@@ -122,23 +124,30 @@ def _format_photon_feature(feature: dict[str, Any]) -> tuple[int, dict[str, Any]
     coords = (feature.get("geometry") or {}).get("coordinates") or []
     if len(coords) < 2:
         return None
-    name = props.get("name") or props.get("city") or props.get("county")
-    state = props.get("state")
-    county = props.get("county")
-    country_code = props.get("countrycode")
-    country = country_code or props.get("country")
+    pair = validate_lng_lat(coords[0], coords[1])
+    if pair is None:
+        return None
+    raw_name = props.get("name") or props.get("city") or props.get("county")
+    name = sanitize_text(raw_name, 120) if raw_name else ""
+    state = sanitize_text(props.get("state"), 80) if props.get("state") else None
+    county = sanitize_text(props.get("county"), 80) if props.get("county") else None
+    country_code = sanitize_text(props.get("countrycode"), 16) if props.get("countrycode") else None
+    country = country_code or (sanitize_text(props.get("country"), 80) if props.get("country") else None)
     if not name:
         return None
 
     state_short = US_STATE_ABBR.get(state, state) if state else None
-    if state_short and name.strip().lower() != state_short.strip().lower() and name.strip().lower() != str(state).strip().lower():
-        label = f"{name}, {state_short}"
-    elif country and name.strip().lower() != str(country).strip().lower():
-        label = f"{name}, {country}"
+    if state_short and name.lower() != state_short.lower() and name.lower() != str(state).lower():
+        label = sanitize_text(f"{name}, {state_short}", 160)
+    elif country and name.lower() != str(country).lower():
+        label = sanitize_text(f"{name}, {country}", 160)
     else:
-        label = str(name)
+        label = name
 
-    subtitle = _build_subtitle(str(name), [county, state, str(country_code).upper() if country_code else props.get("country")])
+    subtitle = sanitize_text(
+        _build_subtitle(name, [county, state, country_code.upper() if country_code else props.get("country")]),
+        160,
+    )
     raw_type = props.get("type") or props.get("osm_value")
     place_type = _normalize_place_type(raw_type)
     tier = 0 if str(raw_type or "").strip().lower() in _SETTLEMENT_PLACE_TYPES else 1
@@ -148,21 +157,21 @@ def _format_photon_feature(feature: dict[str, Any]) -> tuple[int, dict[str, Any]
         "label": label,
         "subtitle": subtitle,
         "place_type": place_type,
-        "lng": round(float(coords[0]), 5),
-        "lat": round(float(coords[1]), 5),
+        "lng": round(pair[0], 5),
+        "lat": round(pair[1], 5),
     }
 
 
 def _format_nominatim_item(item: dict[str, Any]) -> dict[str, Any] | None:
-    try:
-        lng = round(float(item["lon"]), 5)
-        lat = round(float(item["lat"]), 5)
-    except (KeyError, TypeError, ValueError):
+    pair = validate_lng_lat(item.get("lon"), item.get("lat"))
+    if pair is None:
         return None
+    lng = round(pair[0], 5)
+    lat = round(pair[1], 5)
 
     addr = item.get("address") or {}
-    display = str(item.get("display_name") or "").strip()
-    primary = (
+    display = sanitize_text(item.get("display_name") or "", 200)
+    raw_primary = (
         addr.get("city")
         or addr.get("town")
         or addr.get("village")
@@ -170,24 +179,29 @@ def _format_nominatim_item(item: dict[str, Any]) -> dict[str, Any] | None:
         or item.get("name")
         or (display.split(",")[0].strip() if display else "")
     )
+    primary = sanitize_text(raw_primary, 120) if raw_primary else ""
     if not primary:
         return None
 
-    state = addr.get("state")
-    county = addr.get("county")
+    state = sanitize_text(addr.get("state"), 80) if addr.get("state") else None
+    county = sanitize_text(addr.get("county"), 80) if addr.get("county") else None
     country_code = addr.get("country_code")
-    country_upper = str(country_code).upper() if country_code else addr.get("country")
+    country_upper = (
+        sanitize_text(str(country_code).upper(), 16)
+        if country_code
+        else (sanitize_text(addr.get("country"), 80) if addr.get("country") else None)
+    )
     state_short = US_STATE_ABBR.get(state, state) if state else None
 
-    if state_short and primary.strip().lower() != state_short.strip().lower():
-        label = f"{primary}, {state_short}"
-    elif country_upper and primary.strip().lower() != str(country_upper).strip().lower():
-        label = f"{primary}, {country_upper}"
+    if state_short and primary.lower() != state_short.lower():
+        label = sanitize_text(f"{primary}, {state_short}", 160)
+    elif country_upper and primary.lower() != str(country_upper).lower():
+        label = sanitize_text(f"{primary}, {country_upper}", 160)
     else:
         parts = [p.strip() for p in display.split(",") if p.strip()]
-        label = ", ".join(parts[:2]) if len(parts) >= 2 else primary
+        label = sanitize_text(", ".join(parts[:2]) if len(parts) >= 2 else primary, 160)
 
-    subtitle = _build_subtitle(primary, [county, state, country_upper])
+    subtitle = sanitize_text(_build_subtitle(primary, [county, state, country_upper]), 160)
     place_type = _normalize_place_type(item.get("addresstype") or item.get("type"))
     return {
         "name": label,
@@ -308,23 +322,27 @@ def geocode_query(query: str, limit: int = 5) -> list[dict[str, Any]]:
                 for feat in resp.json().get("features", []):
                     coords = (feat.get("geometry") or {}).get("coordinates") or []
                     props = feat.get("properties") or {}
-                    label = props.get("label") or props.get("name")
-                    if label and len(coords) >= 2:
-                        name = str(props.get("name") or label)
-                        subtitle = _build_subtitle(
-                            name,
-                            [props.get("county"), props.get("region"), props.get("country_a")],
+                    label = sanitize_text(props.get("label") or props.get("name"), 160)
+                    pair = validate_lng_lat(coords[0], coords[1]) if len(coords) >= 2 else None
+                    if label and pair is not None:
+                        name = sanitize_text(props.get("name") or label, 120)
+                        subtitle = sanitize_text(
+                            _build_subtitle(
+                                name,
+                                [props.get("county"), props.get("region"), props.get("country_a")],
+                            ),
+                            160,
                         )
                         _append_unique(
                             results,
                             seen,
                             {
-                                "name": str(label),
-                                "label": str(label),
+                                "name": label,
+                                "label": label,
                                 "subtitle": subtitle,
                                 "place_type": _normalize_place_type(props.get("layer")),
-                                "lng": round(float(coords[0]), 5),
-                                "lat": round(float(coords[1]), 5),
+                                "lng": round(pair[0], 5),
+                                "lat": round(pair[1], 5),
                             },
                         )
         except Exception:

@@ -9,6 +9,21 @@ export interface LocationValue {
   lat?: number;
 }
 
+export interface ResolvedLocation {
+  name: string;
+  label?: string;
+  lng: number;
+  lat: number;
+}
+
+export interface PaginationMeta {
+  page: number;
+  page_size: number;
+  total_items: number;
+  total_pages: number;
+  has_more: boolean;
+}
+
 export interface GeocodeResult {
   name: string;
   label: string;
@@ -16,6 +31,32 @@ export interface GeocodeResult {
   place_type?: string;
   lng: number;
   lat: number;
+}
+
+export interface LocationSearchResponse {
+  results: GeocodeResult[];
+  pagination?: PaginationMeta;
+}
+
+export type ApiErrorCode =
+  | "VALIDATION_ERROR"
+  | "GEOCODING_FAILED"
+  | "UPSTREAM_UNAVAILABLE"
+  | "IDEMPOTENCY_KEY_REUSED"
+  | "IDEMPOTENCY_IN_PROGRESS"
+  | "METHOD_NOT_ALLOWED"
+  | "NOT_FOUND"
+  | "INTERNAL_ERROR"
+  | "INVALID_RESPONSE"
+  | "NETWORK_ERROR";
+
+export interface ApiErrorEnvelope {
+  error: {
+    code: ApiErrorCode | string;
+    message: string;
+    details?: unknown;
+    hint?: string;
+  };
 }
 
 export interface Checkpoint {
@@ -130,8 +171,8 @@ export interface AnalyzeRoutesResponse {
   rules_version?: string;
   routes_requested?: number;
   routes_returned?: number;
-  origin: LocationValue & { lng: number; lat: number };
-  destination: LocationValue & { lng: number; lat: number };
+  origin: ResolvedLocation;
+  destination: ResolvedLocation;
   departure_utc: string;
   load_weight_lbs: number;
   interval_miles: CheckpointInterval;

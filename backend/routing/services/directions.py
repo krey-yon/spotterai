@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from routing.geometry import compute_via_waypoints, cumulative_distances_miles, haversine_miles
+from routing.validators import validate_finite_float, validate_route_coordinates
 
 METERS_TO_MILES = 0.000621371192
 
@@ -80,15 +81,16 @@ def _fetch_osrm_single(
 
     parsed: list[dict[str, Any]] = []
     for raw in payload.get("routes", []):
-        coords = (raw.get("geometry") or {}).get("coordinates") or []
+        coords = validate_route_coordinates((raw.get("geometry") or {}).get("coordinates"))
         if len(coords) < 2:
             continue
-        dist_miles = float(raw.get("distance", 0.0)) * METERS_TO_MILES
+        raw_dist = validate_finite_float(raw.get("distance"), min_val=0.0)
+        dist_miles = raw_dist * METERS_TO_MILES if raw_dist is not None else 0.0
         if dist_miles <= 0:
             dist_miles = cumulative_distances_miles(coords)[-1]
         if dist_miles <= 0.05:
             continue
-        duration_sec = float(raw.get("duration", 0.0))
+        duration_sec = validate_finite_float(raw.get("duration"), min_val=0.0) or 0.0
         markers, timings = _extract_osrm_steps(raw)
         parsed.append(
             {
@@ -115,14 +117,15 @@ def _fetch_ors_routes(client: httpx.Client, origin: list[float], dest: list[floa
     payload = resp.json()
     parsed: list[dict[str, Any]] = []
     for feat in payload.get("features", []):
-        coords = (feat.get("geometry") or {}).get("coordinates") or []
+        coords = validate_route_coordinates((feat.get("geometry") or {}).get("coordinates"))
         summary = (feat.get("properties") or {}).get("summary") or {}
         if len(coords) < 2:
             continue
-        dist_miles = float(summary.get("distance", 0.0)) * METERS_TO_MILES
+        raw_dist = validate_finite_float(summary.get("distance"), min_val=0.0)
+        dist_miles = raw_dist * METERS_TO_MILES if raw_dist is not None else 0.0
         if dist_miles <= 0.05:
             continue
-        duration_sec = float(summary.get("duration", 0.0))
+        duration_sec = validate_finite_float(summary.get("duration"), min_val=0.0) or 0.0
         parsed.append(
             {
                 "coords": coords,
@@ -152,13 +155,14 @@ def _fetch_mapbox_routes(client: httpx.Client, origin: list[float], dest: list[f
     payload = resp.json()
     parsed: list[dict[str, Any]] = []
     for raw in payload.get("routes", []):
-        coords = (raw.get("geometry") or {}).get("coordinates") or []
+        coords = validate_route_coordinates((raw.get("geometry") or {}).get("coordinates"))
         if len(coords) < 2:
             continue
-        dist_miles = float(raw.get("distance", 0.0)) * METERS_TO_MILES
+        raw_dist = validate_finite_float(raw.get("distance"), min_val=0.0)
+        dist_miles = raw_dist * METERS_TO_MILES if raw_dist is not None else 0.0
         if dist_miles <= 0.05:
             continue
-        duration_sec = float(raw.get("duration", 0.0))
+        duration_sec = validate_finite_float(raw.get("duration"), min_val=0.0) or 0.0
         markers, timings = _extract_osrm_steps(raw)
         parsed.append(
             {

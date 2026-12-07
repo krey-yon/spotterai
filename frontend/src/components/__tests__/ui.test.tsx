@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ApiError, analyzeRoutes, searchLocations } from "../../lib/api";
 import { routeAnalysisQueryKey } from "../../lib/queryClient";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CheckpointDetailPanel } from "../CheckpointDetailPanel";
@@ -823,6 +824,106 @@ describe("Route Weather UI components", () => {
         mode: "demo",
       });
       expect(k1).toEqual(k2);
+    });
+  });
+
+  describe("API contract boundary (lib/api.ts)", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("parses structured error envelopes into ApiError", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              error: {
+                code: "UPSTREAM_UNAVAILABLE",
+                message: "Live routing service did not respond.",
+                hint: "Switch to Demo mode or retry shortly.",
+                details: { provider: "osrm" },
+              },
+            }),
+            { status: 502, headers: { "Content-Type": "application/json" } },
+          ),
+        ),
+      );
+
+      let caught: unknown;
+      try {
+        await analyzeRoutes({
+          origin: { name: "Chicago, IL", lat: 41.8781, lng: -87.6298 },
+          destination: { name: "Dallas, TX", lat: 32.7767, lng: -96.797 },
+          departure_time: "2026-12-08T11:00:00Z",
+          load_weight_lbs: 40000,
+          interval_miles: 50,
+          mode: "live",
+        });
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(caught).toBeInstanceOf(ApiError);
+      const apiErr = caught as ApiError;
+      expect(apiErr.status).toBe(502);
+      expect(apiErr.code).toBe("UPSTREAM_UNAVAILABLE");
+      expect(apiErr.message).toBe("Live routing service did not respond.");
+      expect(apiErr.hint).toBe("Switch to Demo mode or retry shortly.");
+      expect(apiErr.details).toEqual({ provider: "osrm" });
+    });
+
+    it("rejects malformed route analysis 200 payloads with INVALID_RESPONSE", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      );
+
+      await expect(
+        analyzeRoutes({
+          origin: { name: "Chicago, IL", lat: 41.8781, lng: -87.6298 },
+          destination: { name: "Dallas, TX", lat: 32.7767, lng: -96.797 },
+          departure_time: "2026-12-08T11:00:00Z",
+          load_weight_lbs: 40000,
+          interval_miles: 50,
+          mode: "demo",
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_RESPONSE", status: 200 });
+    });
+
+    it("requests paginated /api/locations/ and filters invalid coordinates", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            results: [
+              { label: "Chicago, IL, US", name: "Chicago", lng: -87.6298, lat: 41.8781 },
+              { label: "Corrupt", name: "Corrupt", lng: 999, lat: 41.8 },
+            ],
+            pagination: {
+              page: 1,
+              page_size: 6,
+              total_items: 2,
+              total_pages: 1,
+              has_more: false,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const items = await searchLocations("Chicago");
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/locations/?q=Chicago&page=1&page_size=6",
+        { signal: undefined },
+      );
+      expect(items).toHaveLength(1);
+      expect(items[0].name).toBe("Chicago");
     });
   });
 });
