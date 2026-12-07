@@ -93,11 +93,31 @@ export function ControlBar({
   );
   const lastSyncedWeightRef = useRef(loadWeightLbs);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [swapIconState, setSwapIconState] = useState<"a" | "b">("a");
+  const [shaking, setShaking] = useState<{
+    origin: boolean;
+    destination: boolean;
+    departure: boolean;
+    payload: boolean;
+  }>({ origin: false, destination: false, departure: false, payload: false });
+  const prevPayloadErrorRef = useRef<string | undefined>(undefined);
   const [submittedErrors, setSubmittedErrors] = useState<{
     origin?: string;
     destination?: string;
     departure?: string;
   }>({});
+
+  const triggerShake = (field: keyof typeof shaking) => {
+    setShaking((prev) => {
+      if (!prev[field]) {
+        return { ...prev, [field]: true };
+      }
+      window.requestAnimationFrame(() => {
+        setShaking((cur) => ({ ...cur, [field]: true }));
+      });
+      return { ...prev, [field]: false };
+    });
+  };
 
   useEffect(() => {
     if (!weightFocused && loadWeightLbs !== lastSyncedWeightRef.current) {
@@ -158,8 +178,14 @@ export function ControlBar({
     setWeightText(raw);
     const parsed = validatePayloadInput(raw);
     if (parsed.valid) {
+      prevPayloadErrorRef.current = undefined;
       lastSyncedWeightRef.current = parsed.value;
       onLoadWeightChange(parsed.value);
+    } else if (parsed.error !== prevPayloadErrorRef.current) {
+      prevPayloadErrorRef.current = parsed.error;
+      if (raw.trim().length > 0) {
+        triggerShake("payload");
+      }
     }
   };
 
@@ -207,13 +233,24 @@ export function ControlBar({
     ) {
       setSubmittedErrors(nextErrors);
       if (nextErrors.origin) {
+        triggerShake("origin");
         document.getElementById("origin-input")?.focus();
-      } else if (nextErrors.destination) {
-        document.getElementById("destination-input")?.focus();
-      } else if (nextErrors.departure) {
-        document.getElementById("departure-input")?.focus();
-      } else if (weightError) {
-        document.getElementById("payload-input")?.focus();
+      }
+      if (nextErrors.destination) {
+        triggerShake("destination");
+        if (!nextErrors.origin) document.getElementById("destination-input")?.focus();
+      }
+      if (nextErrors.departure) {
+        triggerShake("departure");
+        if (!nextErrors.origin && !nextErrors.destination) {
+          document.getElementById("departure-input")?.focus();
+        }
+      }
+      if (weightError) {
+        triggerShake("payload");
+        if (!nextErrors.origin && !nextErrors.destination && !nextErrors.departure) {
+          document.getElementById("payload-input")?.focus();
+        }
       }
       return;
     }
@@ -235,53 +272,76 @@ export function ControlBar({
       <div className="dashboard-shell route-form py-2.5">
         {/* Origin + Swap + Destination */}
         <div className="route-form-locations grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
-          <LocationCombobox
-            id="origin-input"
-            label="Origin"
-            value={origin}
-            placeholder="e.g., Trenton, NJ"
-            error={originError}
-            onChange={(next) => {
-              onOriginChange(next);
-              if (
-                isVerifiedLocation(next) ||
-                (next.name.trim() && submittedErrors.origin === "Enter an origin")
-              ) {
-                setSubmittedErrors((prev) => ({ ...prev, origin: undefined }));
-              }
-            }}
-          />
+          <div
+            onAnimationEnd={() => setShaking((s) => ({ ...s, origin: false }))}
+            className={`min-w-0 t-shake${shaking.origin ? " is-shaking" : ""}`}
+          >
+            <LocationCombobox
+              id="origin-input"
+              label="Origin"
+              value={origin}
+              placeholder="e.g., Trenton, NJ"
+              error={originError}
+              onChange={(next) => {
+                onOriginChange(next);
+                if (
+                  isVerifiedLocation(next) ||
+                  (next.name.trim() && submittedErrors.origin === "Enter an origin")
+                ) {
+                  setSubmittedErrors((prev) => ({ ...prev, origin: undefined }));
+                }
+              }}
+            />
+          </div>
           <button
             type="button"
-            onClick={onSwapLocations}
+            onClick={() => {
+              setSwapIconState((prev) => (prev === "a" ? "b" : "a"));
+              onSwapLocations();
+            }}
             onMouseEnter={onPrefetchSwap}
             onFocus={onPrefetchSwap}
             title="Swap origin and destination"
             aria-label="Swap origin and destination"
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
           >
-            <ArrowLeftRight className="h-3.5 w-3.5" />
+            <span className="t-icon-swap" data-state={swapIconState} aria-hidden="true">
+              <span className="t-icon" data-icon="a">
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+              </span>
+              <span className="t-icon" data-icon="b">
+                <ArrowLeftRight className="h-3.5 w-3.5 rotate-180" />
+              </span>
+            </span>
           </button>
-          <LocationCombobox
-            id="destination-input"
-            label="Destination"
-            value={destination}
-            placeholder="e.g., Buffalo, NY"
-            error={destError}
-            onChange={(next) => {
-              onDestinationChange(next);
-              if (
-                (isVerifiedLocation(next) && !areSameLocation(origin, next)) ||
-                (next.name.trim() && submittedErrors.destination === "Enter a destination")
-              ) {
-                setSubmittedErrors((prev) => ({ ...prev, destination: undefined }));
-              }
-            }}
-          />
+          <div
+            onAnimationEnd={() => setShaking((s) => ({ ...s, destination: false }))}
+            className={`min-w-0 t-shake${shaking.destination ? " is-shaking" : ""}`}
+          >
+            <LocationCombobox
+              id="destination-input"
+              label="Destination"
+              value={destination}
+              placeholder="e.g., Buffalo, NY"
+              error={destError}
+              onChange={(next) => {
+                onDestinationChange(next);
+                if (
+                  (isVerifiedLocation(next) && !areSameLocation(origin, next)) ||
+                  (next.name.trim() && submittedErrors.destination === "Enter a destination")
+                ) {
+                  setSubmittedErrors((prev) => ({ ...prev, destination: undefined }));
+                }
+              }}
+            />
+          </div>
         </div>
 
         {/* Departure (ET) */}
-        <div className="relative flex min-w-0 flex-col gap-1">
+        <div
+          onAnimationEnd={() => setShaking((s) => ({ ...s, departure: false }))}
+          className={`relative flex min-w-0 flex-col gap-1 t-shake${shaking.departure ? " is-shaking" : ""}`}
+        >
           <label
             htmlFor="departure-input"
             className="text-xs font-semibold text-slate-700"
@@ -343,7 +403,10 @@ export function ControlBar({
               Payload
             </label>
           </div>
-          <div className="relative flex items-center">
+          <div
+            onAnimationEnd={() => setShaking((s) => ({ ...s, payload: false }))}
+            className={`relative flex items-center t-shake${shaking.payload ? " is-shaking" : ""}`}
+          >
             <Truck
               className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-600"
               aria-hidden="true"

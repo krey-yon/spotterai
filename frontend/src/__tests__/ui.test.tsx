@@ -1197,4 +1197,215 @@ describe("Route Weather UI components", () => {
       expect(formatEtTimeOnly("2026-12-08T12:52:45Z")).toBe("07:53");
     });
   });
+
+  describe("transitions.dev recipes (#04, #09, #12, #14)", () => {
+    it("applies .t-text-swap to recommendation headline and .t-skel/.t-skeleton-reveal on loading reveal", () => {
+      const { container, rerender } = render(
+        <div>
+          <RouteComparisonTable
+            routes={[]}
+            selectedRouteId=""
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            loading={true}
+            onSelectRoute={vi.fn()}
+          />
+          <CheckpointDetailPanel
+            route={null}
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            intervalMiles={25}
+            loading={true}
+            selectedCheckpointIndex={null}
+            onSelectCheckpoint={vi.fn()}
+          />
+        </div>,
+      );
+
+      expect(container.querySelectorAll(".t-skel").length).toBeGreaterThan(20);
+
+      rerender(
+        <div>
+          <RouteComparisonTable
+            routes={MOCK_ROUTES}
+            selectedRouteId={asRouteId("r1")}
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            intervalMiles={25}
+            recommendation={{
+              recommended_code: "R1",
+              fastest_code: "R3",
+              severity_status: "recommended",
+              headline: "38 min longer · avoids ~144 est. severe miles",
+              subheadline: "Sub",
+            }}
+            loading={false}
+            onSelectRoute={vi.fn()}
+          />
+          <CheckpointDetailPanel
+            route={MOCK_ROUTES[0]}
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            intervalMiles={25}
+            loading={false}
+            selectedCheckpointIndex={null}
+            onSelectCheckpoint={vi.fn()}
+          />
+        </div>,
+      );
+
+      const headline = screen.getByText(/38 min longer · avoids ~144 est\. severe miles/i);
+      expect(headline).toHaveClass("t-text-swap");
+      expect(container.querySelectorAll(".t-skeleton-reveal").length).toBe(2);
+    });
+
+    it("completes 3-phase TextSwap transition cleanly back to visible idle state on headline update", async () => {
+      vi.useFakeTimers();
+      try {
+        const { rerender } = render(
+          <RouteComparisonTable
+            routes={MOCK_ROUTES}
+            selectedRouteId={asRouteId("r1")}
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            intervalMiles={25}
+            recommendation={{
+              recommended_code: "R1",
+              fastest_code: "R3",
+              severity_status: "recommended",
+              headline: "38 min longer · avoids ~144 est. severe miles",
+              subheadline: "Sub",
+            }}
+            loading={false}
+            onSelectRoute={vi.fn()}
+          />,
+        );
+
+        rerender(
+          <RouteComparisonTable
+            routes={MOCK_ROUTES}
+            selectedRouteId={asRouteId("r1")}
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            intervalMiles={50}
+            recommendation={{
+              recommended_code: "R1",
+              fastest_code: "R3",
+              severity_status: "recommended",
+              headline: "38 min longer · avoids ~131 est. severe miles",
+              subheadline: "Sub",
+            }}
+            loading={false}
+            onSelectRoute={vi.fn()}
+          />,
+        );
+
+        const exiting = screen.getByText(/38 min longer · avoids ~144 est\. severe miles/i);
+        expect(exiting).toHaveClass("is-exit");
+
+        await vi.advanceTimersByTimeAsync(220);
+
+        const settled = screen.getByText(/38 min longer · avoids ~131 est\. severe miles/i);
+        expect(settled).toHaveClass("t-text-swap");
+        expect(settled).not.toHaveClass("is-exit");
+        expect(settled).not.toHaveClass("is-enter-start");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("applies .t-icon-swap on Forecast Play/Pause and Swap button, and .t-shake on invalid payload/submit", () => {
+      const { container, rerender, client } = renderWithQueryClient(
+        <div>
+          <ControlBar
+            origin={{ name: "" }}
+            destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+            departureUtc="2026-12-08T11:00:00Z"
+            loadWeightLbs={42000}
+            intervalMiles={25}
+            loading={false}
+            onOriginChange={vi.fn()}
+            onDestinationChange={vi.fn()}
+            onSwapLocations={vi.fn()}
+            onDepartureChange={vi.fn()}
+            onLoadWeightChange={vi.fn()}
+            onIntervalChange={vi.fn()}
+            onSubmit={vi.fn()}
+          />
+          <RouteMap
+            routes={MOCK_ROUTES}
+            selectedRouteId={asRouteId("r1")}
+            selectedCheckpoint={null}
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            heatmapFrames={[]}
+            hourOffset={0}
+            isPlaying={false}
+            onTogglePlay={vi.fn()}
+            onHourChange={vi.fn()}
+            onSelectRoute={vi.fn()}
+            onSelectCheckpoint={vi.fn()}
+          />
+        </div>,
+      );
+
+      const swapBtn = screen.getByRole("button", { name: /Swap origin and destination/i });
+      const swapIconSlot = swapBtn.querySelector(".t-icon-swap");
+      expect(swapIconSlot).toHaveAttribute("data-state", "a");
+      fireEvent.click(swapBtn);
+      expect(swapIconSlot).toHaveAttribute("data-state", "b");
+
+      const playBtn = screen.getByRole("button", { name: /Play forecast playback/i });
+      expect(playBtn.querySelector(".t-icon-swap")).toHaveAttribute("data-state", "a");
+
+      rerender(
+        <QueryClientProvider client={client}>
+          <div>
+            <ControlBar
+              origin={{ name: "" }}
+              destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+              departureUtc="2026-12-08T11:00:00Z"
+              loadWeightLbs={42000}
+              intervalMiles={25}
+              loading={false}
+              onOriginChange={vi.fn()}
+              onDestinationChange={vi.fn()}
+              onSwapLocations={vi.fn()}
+              onDepartureChange={vi.fn()}
+              onLoadWeightChange={vi.fn()}
+              onIntervalChange={vi.fn()}
+              onSubmit={vi.fn()}
+            />
+            <RouteMap
+              routes={MOCK_ROUTES}
+              selectedRouteId={asRouteId("r1")}
+              selectedCheckpoint={null}
+              originName="Trenton, NJ"
+              destinationName="Buffalo, NY"
+              heatmapFrames={[]}
+              hourOffset={0}
+              isPlaying={true}
+              onTogglePlay={vi.fn()}
+              onHourChange={vi.fn()}
+              onSelectRoute={vi.fn()}
+              onSelectCheckpoint={vi.fn()}
+            />
+          </div>
+        </QueryClientProvider>,
+      );
+
+      const pauseBtn = screen.getByRole("button", { name: /Pause forecast playback/i });
+      expect(pauseBtn.querySelector(".t-icon-swap")).toHaveAttribute("data-state", "b");
+
+      const payloadInput = screen.getByLabelText(/Payload/i);
+      const payloadShakeWrap = payloadInput.closest(".t-shake")!;
+      fireEvent.change(payloadInput, { target: { value: "-42000" } });
+      expect(payloadShakeWrap).toHaveClass("is-shaking");
+      fireEvent.animationEnd(payloadShakeWrap);
+      expect(payloadShakeWrap).not.toHaveClass("is-shaking");
+
+      fireEvent.click(screen.getByRole("button", { name: /Calculate Routes/i }));
+      expect(container.querySelectorAll(".t-shake.is-shaking").length).toBeGreaterThanOrEqual(2);
+    });
+  });
 });

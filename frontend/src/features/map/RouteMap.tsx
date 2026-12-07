@@ -897,11 +897,14 @@ export function RouteMap({
           aria-label={isPlaying ? "Pause forecast playback" : "Play forecast playback"}
           className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
         >
-          {isPlaying ? (
-            <Pause className="h-3.5 w-3.5" />
-          ) : (
-            <Play className="h-3.5 w-3.5 translate-x-px" />
-          )}
+          <span className="t-icon-swap" data-state={isPlaying ? "b" : "a"} aria-hidden="true">
+            <span className="t-icon" data-icon="a">
+              <Play className="h-3.5 w-3.5 translate-x-px" />
+            </span>
+            <span className="t-icon" data-icon="b">
+              <Pause className="h-3.5 w-3.5" />
+            </span>
+          </span>
         </button>
 
         <div className="forecast-range">

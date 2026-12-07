@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -21,6 +21,47 @@ import { RouteComparisonSkeleton } from "./DashboardSkeletons";
 
 type SortColumn = "recommended" | "distance" | "severe" | "high" | "duration";
 type SortDirection = "asc" | "desc";
+
+function TextSwap({ text, className }: { text: string; className?: string }) {
+  const [displayed, setDisplayed] = useState(text);
+  const [phase, setPhase] = useState<"idle" | "exit" | "enter-start">("idle");
+  const displayedRef = useRef(text);
+  const timerRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (text === displayedRef.current) return;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+
+    setPhase("exit");
+    timerRef.current = window.setTimeout(() => {
+      displayedRef.current = text;
+      setDisplayed(text);
+      setPhase("enter-start");
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = window.requestAnimationFrame(() => {
+          setPhase("idle");
+          rafRef.current = null;
+        });
+      });
+      timerRef.current = null;
+    }, 150);
+
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, [text]);
+
+  const phaseClass =
+    phase === "exit" ? " is-exit" : phase === "enter-start" ? " is-enter-start" : "";
+  return (
+    <span className={`t-text-swap${phaseClass}${className ? ` ${className}` : ""}`}>
+      {displayed}
+    </span>
+  );
+}
 
 interface RouteComparisonTableProps {
   routes: RouteOption[];
@@ -63,6 +104,24 @@ export function RouteComparisonTable({
 }: RouteComparisonTableProps) {
   const [sortCol, setSortCol] = useState<SortColumn>("recommended");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
+  const [revealing, setRevealing] = useState(false);
+  const prevLoadingRef = useRef(loading);
+  const prevDataKeyRef = useRef<string>("");
+  const dataKey = `${originName}|${destinationName}|${intervalMiles ?? ""}|${routes
+    .map((r) => `${r.id}:${r.checkpoints.length}`)
+    .join(",")}`;
+
+  useEffect(() => {
+    const finishedLoading = prevLoadingRef.current && !loading && routes.length > 0;
+    const dataChanged = prevDataKeyRef.current !== "" && prevDataKeyRef.current !== dataKey;
+    prevLoadingRef.current = loading;
+    if (routes.length > 0) {
+      prevDataKeyRef.current = dataKey;
+    }
+    if ((finishedLoading || dataChanged) && routes.length > 0 && !loading) {
+      setRevealing(true);
+    }
+  }, [loading, routes.length, dataKey]);
 
   const toggleSort = (col: SortColumn) => {
     if (sortCol === col) {
@@ -181,7 +240,7 @@ export function RouteComparisonTable({
                 </span>
               )}
               <p className="text-[14.5px] font-bold leading-snug tracking-[-0.01em] text-slate-900">
-                {recommendation?.headline ?? `${routes.length} routes`}
+                <TextSwap text={recommendation?.headline ?? `${routes.length} routes`} />
               </p>
             </div>
             <p className="mt-0.5 truncate text-xs leading-snug text-slate-600 tabular-nums">
@@ -273,13 +332,14 @@ export function RouteComparisonTable({
         role="region"
         aria-label="Route metrics"
         tabIndex={0}
+        onAnimationEnd={() => setRevealing(false)}
         className={`overflow-x-auto transition-opacity ${
           hasFormErrors
             ? "opacity-55"
             : loading && routes.length > 0
               ? "opacity-65"
               : ""
-        }`}
+        }${revealing ? " t-skeleton-reveal" : ""}`}
       >
         <table className="dashboard-table comparison-table">
           <thead>

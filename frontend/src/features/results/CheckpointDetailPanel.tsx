@@ -54,9 +54,25 @@ export function CheckpointDetailPanel({
   const [collapsed, setCollapsed] = useState(false);
   const [expandedAll, setExpandedAll] = useState(false);
   const [hazardsOnly, setHazardsOnly] = useState(false);
+  const [revealing, setRevealing] = useState(false);
+  const prevLoadingRef = useRef(loading);
+  const prevPanelKeyRef = useRef<string>("");
   const optionsRef = useRef<HTMLDetailsElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Record<number, HTMLTableRowElement | null>>({});
+
+  const panelKey = route ? `${route.id}|${intervalMiles}|${route.checkpoints.length}` : "";
+  useEffect(() => {
+    const finishedLoading = prevLoadingRef.current && !loading && Boolean(route);
+    const panelChanged = prevPanelKeyRef.current !== "" && prevPanelKeyRef.current !== panelKey;
+    prevLoadingRef.current = loading;
+    if (panelKey) {
+      prevPanelKeyRef.current = panelKey;
+    }
+    if ((finishedLoading || panelChanged) && route && !loading) {
+      setRevealing(true);
+    }
+  }, [loading, route, panelKey]);
 
   const hazardCheckpoints = useMemo(
     () =>
@@ -299,9 +315,12 @@ export function CheckpointDetailPanel({
           role="region"
           aria-label="Checkpoint rows"
           tabIndex={0}
+          onAnimationEnd={() => setRevealing(false)}
           className={`checkpoint-scroll transition-opacity ${
             hasFormErrors ? "opacity-55 " : ""
-          }${expandedAll ? "overflow-x-auto" : "overflow-auto"}`}
+          }${expandedAll ? "overflow-x-auto" : "overflow-auto"}${
+            revealing ? " t-skeleton-reveal" : ""
+          }`}
         >
           <table className="dashboard-table checkpoint-table">
             <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
