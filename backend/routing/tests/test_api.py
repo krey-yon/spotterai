@@ -332,7 +332,7 @@ def test_error_envelope_for_validation_method_not_allowed_and_geocoding(client: 
     assert wrong_method.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
 
     with patch(
-        "routing.views.resolve_location",
+        "routing.api.views.resolve_location",
         side_effect=GeocodingError("Unknown stop"),
     ):
         resp = client.post(
@@ -355,7 +355,7 @@ def test_upstream_unavailable_error_envelope(client: APIClient) -> None:
     from routing.services import DirectionsError
 
     with patch(
-        "routing.views.fetch_three_routes",
+        "routing.domain.analysis.fetch_three_routes",
         side_effect=DirectionsError("OSRM gateway down"),
     ):
         resp = client.post(
@@ -381,7 +381,7 @@ def test_locations_pagination_and_contract_header(client: APIClient) -> None:
         {"label": f"City {i}, US", "name": f"City {i}", "lng": -87.6 + i * 0.1, "lat": 41.8, "country": "US"}
         for i in range(5)
     ]
-    with patch("routing.views.geocode_query", return_value=sample_items):
+    with patch("routing.api.views.geocode_query", return_value=sample_items):
         resp = client.get("/api/locations/", {"q": "City", "page": "2", "page_size": "2"})
         legacy = client.get("/api/geocode/", {"q": "City", "page": "1", "page_size": "2"})
 
@@ -404,8 +404,8 @@ def test_locations_pagination_and_contract_header(client: APIClient) -> None:
 def test_route_analyses_idempotency_replay_conflict_and_in_progress(client: APIClient) -> None:
     import hashlib
 
-    from routing.serializers import AnalyzeRoutesRequestSerializer
-    from routing.views import _canonical_request_hash
+    from routing.api.idempotency import canonical_request_hash
+    from routing.api.serializers import AnalyzeRoutesRequestSerializer
 
     cache.clear()
     payload = {
@@ -435,7 +435,7 @@ def test_route_analyses_idempotency_replay_conflict_and_in_progress(client: APIC
     in_flight_key = "idem-in-flight"
     ser = AnalyzeRoutesRequestSerializer(data=payload)
     assert ser.is_valid()
-    req_hash = _canonical_request_hash(ser.validated_data)
+    req_hash = canonical_request_hash(ser.validated_data)
     key_digest = hashlib.sha256(in_flight_key.encode()).hexdigest()[:32]
     cache.set(
         f"idem:route-analysis:{key_digest}",

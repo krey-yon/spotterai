@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, MapPin, X } from "lucide-react";
-import { useGeocodeSearch } from "../hooks/useGeocodeSearch";
-import type { GeocodeResult, LocationValue } from "../types/routing";
+import { useGeocodeSearch } from "../../hooks";
+import {
+  isVerifiedLocation,
+  type GeocodeResult,
+  type LocationValue,
+} from "../../domain";
+
+export { isVerifiedLocation };
 
 export const POPULAR_FREIGHT_HUBS: GeocodeResult[] = [
   {
@@ -69,16 +75,6 @@ export const POPULAR_FREIGHT_HUBS: GeocodeResult[] = [
     lat: 32.7767,
   },
 ];
-
-export function isVerifiedLocation(loc: LocationValue): boolean {
-  return Boolean(
-    loc.name.trim() &&
-      typeof loc.lat === "number" &&
-      typeof loc.lng === "number" &&
-      Number.isFinite(loc.lat) &&
-      Number.isFinite(loc.lng),
-  );
-}
 
 function renderHighlightedLabel(label: string, query: string, highlightMatch: boolean) {
   const q = query.trim();

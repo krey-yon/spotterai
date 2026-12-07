@@ -8,10 +8,12 @@ import {
 import {
   etLocalInputToUtcIso,
   formatEtMonthDayTime,
+  isVerifiedLocation,
   toEtLocalInputValue,
-} from "../lib/format";
-import type { CheckpointInterval, LocationValue } from "../types/routing";
-import { LocationCombobox, isVerifiedLocation } from "./LocationCombobox";
+  type CheckpointInterval,
+  type LocationValue,
+} from "../../domain";
+import { LocationCombobox } from "./LocationCombobox";
 
 const MAX_PAYLOAD_LBS = 200000;
 

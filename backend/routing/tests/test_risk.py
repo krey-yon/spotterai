@@ -1,6 +1,6 @@
 import pytest
 
-from routing.risk import (
+from routing.domain.risk import (
     RiskLevel,
     classify_load_override,
     classify_rain,

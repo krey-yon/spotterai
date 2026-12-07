@@ -4,13 +4,13 @@ import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from routing.geometry import (
+from routing.domain.geometry import (
     build_corridor_grid,
     build_route_segments,
     haversine_miles,
     sample_route_checkpoints,
 )
-from routing.risk import (
+from routing.domain.risk import (
     RiskLevel,
     evaluate_checkpoint_risk,
     rank_routes,

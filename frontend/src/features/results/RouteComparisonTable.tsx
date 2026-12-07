@@ -9,8 +9,13 @@ import {
   ShieldCheck,
   Truck,
 } from "lucide-react";
-import { formatDuration, formatEtTimeOnly } from "../lib/format";
-import type { RecommendationBannerData, RouteOption } from "../types/routing";
+import {
+  formatDuration,
+  formatEtTimeOnly,
+  type RecommendationBannerData,
+  type RouteId,
+  type RouteOption,
+} from "../../domain";
 import { RouteComparisonSkeleton } from "./DashboardSkeletons";
 
 type SortColumn = "recommended" | "distance" | "severe" | "high" | "duration";
@@ -18,7 +23,7 @@ type SortDirection = "asc" | "desc";
 
 interface RouteComparisonTableProps {
   routes: RouteOption[];
-  selectedRouteId: string;
+  selectedRouteId: RouteId | "";
   originName: string;
   destinationName: string;
   recommendation?: RecommendationBannerData | null;
@@ -28,7 +33,7 @@ interface RouteComparisonTableProps {
   loading: boolean;
   inspectLabel?: string | null;
   onInspectWorst?: () => void;
-  onSelectRoute: (routeId: string) => void;
+  onSelectRoute: (routeId: RouteId) => void;
 }
 
 export function RouteComparisonTable({

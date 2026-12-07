@@ -3,7 +3,7 @@ import type {
   AnalyzeRoutesResponse,
   ApiErrorEnvelope,
   GeocodeResult,
-} from "../types/routing";
+} from "../domain";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 

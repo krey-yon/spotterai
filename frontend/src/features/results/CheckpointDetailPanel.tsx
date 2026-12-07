@@ -16,9 +16,12 @@ import {
   formatDuration,
   formatEtCheckpointTime,
   formatEtTimeOnly,
-} from "../lib/format";
-import { isElevatedRisk } from "../lib/risk";
-import type { Checkpoint, CheckpointInterval, DataMode, RouteOption } from "../types/routing";
+  isElevatedRisk,
+  type Checkpoint,
+  type CheckpointInterval,
+  type DataMode,
+  type RouteOption,
+} from "../../domain";
 import { CheckpointDetailSkeleton } from "./DashboardSkeletons";
 
 interface CheckpointDetailPanelProps {

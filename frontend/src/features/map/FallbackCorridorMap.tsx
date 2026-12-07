@@ -1,17 +1,22 @@
 import { useMemo, useState } from "react";
 import { Info, X } from "lucide-react";
-import { formatEtMonthDayTime } from "../lib/format";
-import type { Checkpoint, HeatmapFrame, RouteOption } from "../types/routing";
+import {
+  formatEtMonthDayTime,
+  type Checkpoint,
+  type HeatmapFrame,
+  type RouteId,
+  type RouteOption,
+} from "../../domain";
 
 interface FallbackCorridorMapProps {
   routes: RouteOption[];
-  selectedRouteId: string;
+  selectedRouteId: RouteId | "";
   selectedCheckpoint: Checkpoint | null;
   originName: string;
   destinationName: string;
   activeFrame?: HeatmapFrame;
   reasonMessage?: string;
-  onSelectRoute: (routeId: string) => void;
+  onSelectRoute: (routeId: RouteId) => void;
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
 }
 

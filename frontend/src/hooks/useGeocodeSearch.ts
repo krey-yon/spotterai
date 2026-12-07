@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { geocodeQueryOptions } from "../lib/queryClient";
+import { geocodeQueryOptions } from "../api";
 
 export function useGeocodeSearch(query: string, enabled: boolean) {
   const [debouncedQuery, setDebouncedQuery] = useState("");

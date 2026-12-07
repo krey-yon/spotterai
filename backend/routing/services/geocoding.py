@@ -7,7 +7,7 @@ import httpx
 from django.conf import settings
 from django.core.cache import cache
 
-from routing.validators import sanitize_text, validate_lng_lat
+from routing.domain.validators import sanitize_text, validate_lng_lat
 
 US_CITY_FALLBACKS: list[dict[str, Any]] = [
     {"name": "Trenton, NJ", "label": "Trenton, NJ", "subtitle": "Mercer County, New Jersey, US", "place_type": "City", "lng": -74.7429, "lat": 40.2171},

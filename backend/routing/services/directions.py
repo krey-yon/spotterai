@@ -7,8 +7,12 @@ import httpx
 from django.conf import settings
 from django.core.cache import cache
 
-from routing.geometry import compute_via_waypoints, cumulative_distances_miles, haversine_miles
-from routing.validators import validate_finite_float, validate_route_coordinates
+from routing.domain.geometry import (
+    compute_via_waypoints,
+    cumulative_distances_miles,
+    haversine_miles,
+)
+from routing.domain.validators import validate_finite_float, validate_route_coordinates
 
 METERS_TO_MILES = 0.000621371192
 

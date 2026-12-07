@@ -1,37 +1,33 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
-import { CheckpointDetailPanel } from "./components/CheckpointDetailPanel";
-import { ControlBar } from "./components/ControlBar";
-import { MapLoadingOverlay } from "./components/DashboardSkeletons";
-import { isVerifiedLocation } from "./components/LocationCombobox";
-import { MapErrorBoundary } from "./components/MapErrorBoundary";
-import { RouteComparisonTable } from "./components/RouteComparisonTable";
-import { RouteMap } from "./components/RouteMap";
-import { TopBar, type PresetLane } from "./components/TopBar";
-import { useForecastPlayer } from "./hooks/useForecastPlayer";
-import { useRouteAnalysis } from "./hooks/useRouteAnalysis";
-import type {
-  AnalyzeRoutesPayload,
-  Checkpoint,
-  CheckpointInterval,
-  DataMode,
-  LocationValue,
-} from "./types/routing";
+import {
+  ControlBar,
+  SPOTTER_PRESET_LANES,
+  TopBar,
+  isVerifiedLocation,
+  type PresetLane,
+} from "./features/controls";
+import { MapErrorBoundary, RouteMap } from "./features/map";
+import {
+  CheckpointDetailPanel,
+  MapLoadingOverlay,
+  RouteComparisonTable,
+} from "./features/results";
+import { useForecastPlayer, useRouteAnalysis } from "./hooks";
+import {
+  INITIAL_DEPARTURE_UTC,
+  INITIAL_DESTINATION,
+  INITIAL_ORIGIN,
+  resolveModeForLocations,
+  type AnalyzeRoutesPayload,
+  type Checkpoint,
+  type CheckpointInterval,
+  type DataMode,
+  type LocationValue,
+  type RouteId,
+} from "./domain";
 
-const INITIAL_ORIGIN: LocationValue = {
-  name: "Trenton, NJ",
-  lng: -74.7429,
-  lat: 40.2171,
-};
-
-const INITIAL_DESTINATION: LocationValue = {
-  name: "Buffalo, NY",
-  lng: -78.8784,
-  lat: 42.8864,
-};
-
-// Dec 8, 06:00 ET (EST = UTC-5) -> 11:00Z
-const INITIAL_DEPARTURE_UTC = "2026-12-08T11:00:00.000Z";
+export { SPOTTER_PRESET_LANES };
 
 export function App() {
   const [mode, setMode] = useState<DataMode>("demo");
@@ -41,7 +37,7 @@ export function App() {
   const [loadWeightLbs, setLoadWeightLbs] = useState<number>(42000);
   const [intervalMiles, setIntervalMiles] = useState<CheckpointInterval>(25);
 
-  const [selectedRouteId, setSelectedRouteId] = useState<string>("");
+  const [selectedRouteId, setSelectedRouteId] = useState<RouteId | "">("");
   const [selectedCheckpoint, setSelectedCheckpoint] = useState<Checkpoint | null>(
     null,
   );
@@ -78,46 +74,10 @@ export function App() {
     ...overrides,
   });
 
-  const isDefaultDemoCorridor = (orig: LocationValue, dest: LocationValue) => {
-    const o = orig.name.trim().toLowerCase();
-    const d = dest.name.trim().toLowerCase();
-    return (
-      (o === "trenton, nj" && d === "buffalo, ny") ||
-      (o === "buffalo, ny" && d === "trenton, nj")
-    );
-  };
-
-  useEffect(() => {
-    if (!data || data.mode !== "demo" || data.interval_miles !== 25) return;
-    const intervalsToWarm: CheckpointInterval[] = [10, 50];
-    for (const nextInterval of intervalsToWarm) {
-      prefetchAnalysis({
-        origin: data.origin,
-        destination: data.destination,
-        departure_time: data.departure_utc,
-        load_weight_lbs: data.load_weight_lbs,
-        interval_miles: nextInterval,
-        mode: "demo",
-      });
-    }
-  }, [data, prefetchAnalysis]);
-
-  const resolveModeForLocations = (
-    orig: LocationValue,
-    dest: LocationValue,
-    requestedMode?: DataMode,
-  ): DataMode => {
-    const baseMode = requestedMode ?? mode;
-    if (requestedMode === undefined && baseMode === "demo" && !isDefaultDemoCorridor(orig, dest)) {
-      return "live";
-    }
-    return baseMode;
-  };
-
   const handleCalculate = (overrides?: Partial<AnalyzeRoutesPayload>) => {
     const nextOrigin = (overrides?.origin as LocationValue | undefined) ?? origin;
     const nextDest = (overrides?.destination as LocationValue | undefined) ?? destination;
-    const nextMode = resolveModeForLocations(nextOrigin, nextDest, overrides?.mode);
+    const nextMode = resolveModeForLocations(nextOrigin, nextDest, mode, overrides?.mode);
     if (nextMode !== mode && overrides?.mode === undefined) {
       setMode(nextMode);
     }
@@ -127,7 +87,7 @@ export function App() {
 
   const handlePrefetchInterval = (nextInterval: CheckpointInterval) => {
     if (!isVerifiedLocation(origin) || !isVerifiedLocation(destination)) return;
-    const nextMode = resolveModeForLocations(origin, destination);
+    const nextMode = resolveModeForLocations(origin, destination, mode);
     prefetchAnalysis(buildPayload({ interval_miles: nextInterval, mode: nextMode }));
   };
 
@@ -135,7 +95,7 @@ export function App() {
     if (!isVerifiedLocation(origin) || !isVerifiedLocation(destination)) return;
     const nextOrig = destination;
     const nextDest = origin;
-    const nextMode = resolveModeForLocations(nextOrig, nextDest);
+    const nextMode = resolveModeForLocations(nextOrig, nextDest, mode);
     prefetchAnalysis(buildPayload({ origin: nextOrig, destination: nextDest, mode: nextMode }));
   };
 

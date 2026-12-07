@@ -1,4 +1,4 @@
-import type { RiskSlug } from "../types/routing";
+import type { RiskSlug } from "./types";
 
 export const RISK_LEGEND_ITEMS: Array<{
   slug: RiskSlug;

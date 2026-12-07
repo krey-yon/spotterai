@@ -1,16 +1,18 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ApiError, analyzeRoutes, searchLocations } from "../../lib/api";
-import { routeAnalysisQueryKey } from "../../lib/queryClient";
+import { ApiError, analyzeRoutes, routeAnalysisQueryKey, searchLocations } from "../api";
+import {
+  asRouteId,
+  classifyLocation,
+  resolveModeForLocations,
+  SPOTTER_PRESET_LANES,
+  type RouteOption,
+} from "../domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CheckpointDetailPanel } from "../CheckpointDetailPanel";
-import { ControlBar } from "../ControlBar";
-import { MapErrorBoundary } from "../MapErrorBoundary";
-import { RouteComparisonTable } from "../RouteComparisonTable";
-import { RouteMap } from "../RouteMap";
-import { SPOTTER_PRESET_LANES, TopBar } from "../TopBar";
-import type { RouteOption } from "../../types/routing";
+import { ControlBar, TopBar } from "../features/controls";
+import { MapErrorBoundary, RouteMap } from "../features/map";
+import { CheckpointDetailPanel, RouteComparisonTable } from "../features/results";
 
 function renderWithQueryClient(ui: ReactNode, client?: QueryClient) {
   const testClient =
@@ -31,7 +33,7 @@ function renderWithQueryClient(ui: ReactNode, client?: QueryClient) {
 
 const MOCK_ROUTES: RouteOption[] = [
   {
-    id: "r1",
+    id: asRouteId("r1"),
     code: "R1",
     is_recommended: true,
     is_fastest: false,
@@ -117,7 +119,7 @@ const MOCK_ROUTES: RouteOption[] = [
     ],
   },
   {
-    id: "r3",
+    id: asRouteId("r3"),
     code: "R3",
     is_recommended: false,
     is_fastest: true,
@@ -178,7 +180,7 @@ describe("Route Weather UI components", () => {
     render(
       <RouteComparisonTable
         routes={MOCK_ROUTES}
-        selectedRouteId="r1"
+        selectedRouteId={asRouteId("r1")}
         originName="Trenton, NJ"
         destinationName="Buffalo, NY"
         recommendation={{
@@ -289,7 +291,7 @@ describe("Route Weather UI components", () => {
     const { container } = render(
       <RouteMap
         routes={MOCK_ROUTES}
-        selectedRouteId="r1"
+        selectedRouteId={asRouteId("r1")}
         selectedCheckpoint={MOCK_ROUTES[0].checkpoints[1]}
         originName="Trenton, NJ"
         destinationName="Buffalo, NY"
@@ -380,7 +382,7 @@ describe("Route Weather UI components", () => {
       <div>
         <RouteComparisonTable
           routes={MOCK_ROUTES}
-          selectedRouteId="r3"
+          selectedRouteId={asRouteId("r3")}
           originName="Trenton, NJ"
           destinationName="Buffalo, NY"
           isStale={true}
@@ -389,7 +391,7 @@ describe("Route Weather UI components", () => {
         />
         <RouteMap
           routes={MOCK_ROUTES}
-          selectedRouteId="r1"
+          selectedRouteId={asRouteId("r1")}
           selectedCheckpoint={null}
           originName="Trenton, NJ"
           destinationName="Buffalo, NY"
@@ -924,6 +926,46 @@ describe("Route Weather UI components", () => {
       );
       expect(items).toHaveLength(1);
       expect(items[0].name).toBe("Chicago");
+    });
+  });
+
+  describe("Frontend domain layer (src/domain)", () => {
+    it("discriminates verified vs unverified locations and resolves corridor modes", () => {
+      const verified = classifyLocation({
+        name: "Trenton, NJ",
+        lng: -74.7429,
+        lat: 40.2171,
+      });
+      expect(verified.status).toBe("verified");
+      if (verified.status === "verified") {
+        expect(verified.location.lng).toBe(-74.7429);
+      }
+
+      const unverified = classifyLocation({ name: "  Chicago  " });
+      expect(unverified).toEqual({ status: "unverified", name: "Chicago" });
+
+      expect(
+        resolveModeForLocations(
+          { name: "Trenton, NJ", lng: -74.7429, lat: 40.2171 },
+          { name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 },
+          "demo",
+        ),
+      ).toBe("demo");
+
+      expect(
+        resolveModeForLocations(
+          { name: "Chicago, IL", lng: -87.6298, lat: 41.8781 },
+          { name: "Dallas, TX", lng: -96.797, lat: 32.7767 },
+          "demo",
+        ),
+      ).toBe("live");
+    });
+
+    it("provides branded RouteId helpers and Spotter preset lanes", () => {
+      const rid = asRouteId("r1");
+      expect(rid).toBe("r1");
+      expect(SPOTTER_PRESET_LANES.length).toBeGreaterThanOrEqual(4);
+      expect(SPOTTER_PRESET_LANES[0].id).toBe("trenton-buffalo-demo");
     });
   });
 });

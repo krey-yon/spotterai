@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import maplibregl from "maplibre-gl";
 import { ChevronDown, ChevronUp, Minus, Pause, Play, Plus } from "lucide-react";
-import { formatEtMonthDayTime } from "../lib/format";
-import { RISK_LEGEND_ITEMS } from "../lib/risk";
-import type { Checkpoint, HeatmapFrame, RouteOption } from "../types/routing";
+import {
+  asRouteId,
+  formatEtMonthDayTime,
+  RISK_LEGEND_ITEMS,
+  type Checkpoint,
+  type HeatmapFrame,
+  type RouteId,
+  type RouteOption,
+} from "../../domain";
 import { FallbackCorridorMap } from "./FallbackCorridorMap";
 
 // Free zero-key Carto Voyager GL basemap with rich blue water & soft land tones matching reference UI
@@ -56,7 +62,7 @@ export function isWebGLAvailable(): boolean {
 
 interface RouteMapProps {
   routes: RouteOption[];
-  selectedRouteId: string;
+  selectedRouteId: RouteId | "";
   selectedCheckpoint: Checkpoint | null;
   originName: string;
   destinationName: string;
@@ -65,7 +71,7 @@ interface RouteMapProps {
   isPlaying: boolean;
   onTogglePlay: () => void;
   onHourChange: (hour: number) => void;
-  onSelectRoute: (routeId: string) => void;
+  onSelectRoute: (routeId: RouteId) => void;
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
 }
 
@@ -92,7 +98,7 @@ function buildHeatmapGeoJson(frame?: HeatmapFrame) {
   };
 }
 
-function buildCheckpointsGeoJson(routes: RouteOption[], selectedRouteId: string) {
+function buildCheckpointsGeoJson(routes: RouteOption[], selectedRouteId: RouteId | "") {
   const features: Array<{
     type: "Feature";
     properties: Record<string, unknown>;
@@ -432,10 +438,12 @@ export function RouteMap({
           if (!feat || feat.geometry.type !== "Point") return;
           const props = feat.properties as Record<string, unknown>;
           const coords = feat.geometry.coordinates as [number, number];
-          const routeId = String(props.route_id ?? "");
+          const rawRouteId = String(props.route_id ?? "");
+          const routeId = rawRouteId ? asRouteId(rawRouteId) : null;
           const idx = Number(props.index);
           const curRoute =
-            routesRef.current.find((r) => r.id === routeId) ?? routesRef.current[0];
+            (routeId ? routesRef.current.find((r) => r.id === routeId) : undefined) ??
+            routesRef.current[0];
           const cp = curRoute?.checkpoints.find((c) => c.index === idx);
           if (curRoute && routeId) {
             callbacksRef.current.onSelectRoute(curRoute.id);

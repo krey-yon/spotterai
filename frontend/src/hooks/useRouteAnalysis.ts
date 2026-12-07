@@ -1,8 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError } from "../lib/api";
-import { routeAnalysisQueryKey, routeAnalysisQueryOptions } from "../lib/queryClient";
-import type { AnalyzeRoutesPayload } from "../types/routing";
+import { ApiError, routeAnalysisQueryKey, routeAnalysisQueryOptions } from "../api";
+import type {
+  AnalysisError,
+  AnalysisQueryState,
+  AnalyzeRoutesPayload,
+} from "../domain";
 
 export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
   const queryClient = useQueryClient();
@@ -10,7 +13,7 @@ export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
 
   const query = useQuery(routeAnalysisQueryOptions(activePayload));
 
-  const error = useMemo(() => {
+  const error: AnalysisError | null = useMemo(() => {
     if (!query.error) return null;
     if (query.error instanceof ApiError) {
       return {
@@ -24,6 +27,27 @@ export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
         "Failed to reach the routing service. Check your connection or switch to Demo data.",
     };
   }, [query.error]);
+
+  const state: AnalysisQueryState = useMemo(() => {
+    if (error) {
+      return {
+        status: "error",
+        error,
+        data: query.data ?? null,
+      };
+    }
+    if (!query.data) {
+      return {
+        status: "loading",
+        data: null,
+      };
+    }
+    return {
+      status: "ready",
+      data: query.data,
+      isRefreshing: query.isFetching,
+    };
+  }, [error, query.data, query.isFetching]);
 
   const runAnalysis = useCallback(
     async (payload: AnalyzeRoutesPayload) => {
@@ -46,6 +70,7 @@ export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
   );
 
   return {
+    state,
     data: query.data ?? null,
     loading: query.isPending || query.isFetching,
     isInitialLoading: query.isPending,

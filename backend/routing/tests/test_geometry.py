@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from routing.geometry import (
+from routing.domain.geometry import (
     build_corridor_grid,
     build_route_segments,
     cumulative_distances_miles,

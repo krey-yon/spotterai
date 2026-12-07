@@ -2,6 +2,17 @@ export type RiskSlug = "low" | "moderate" | "high" | "severe" | "no_travel" | "u
 export type CheckpointInterval = 10 | 25 | 50;
 export type DataMode = "demo" | "live";
 
+export type RouteId = string & { readonly __brand: "RouteId" };
+export type PresetLaneId = string & { readonly __brand: "PresetLaneId" };
+
+export function asRouteId(id: string): RouteId {
+  return id as RouteId;
+}
+
+export function asPresetLaneId(id: string): PresetLaneId {
+  return id as PresetLaneId;
+}
+
 export interface LocationValue {
   name: string;
   label?: string;
@@ -119,8 +130,23 @@ export interface RouteSegmentProperties {
   checkpoint_index: number;
 }
 
+export type LocationSelection =
+  | { status: "verified"; location: ResolvedLocation }
+  | { status: "unverified"; name: string };
+
+export interface AnalysisError {
+  message: string;
+  code?: string;
+  hint?: string;
+}
+
+export type AnalysisQueryState =
+  | { status: "loading"; data: null }
+  | { status: "error"; error: AnalysisError; data: AnalyzeRoutesResponse | null }
+  | { status: "ready"; data: AnalyzeRoutesResponse; isRefreshing: boolean };
+
 export interface RouteOption {
-  id: string;
+  id: RouteId;
   code: string;
   is_recommended: boolean;
   is_fastest: boolean;

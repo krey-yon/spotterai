@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
-import { ApiError, analyzeRoutes, searchLocations } from "./api";
-import type { AnalyzeRoutesPayload, LocationValue } from "../types/routing";
+import { ApiError, analyzeRoutes, searchLocations } from "./client";
+import type { AnalyzeRoutesPayload, LocationValue } from "../domain";
 
 export function createQueryClient() {
   return new QueryClient({

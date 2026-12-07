@@ -8,8 +8,8 @@ import httpx
 from django.conf import settings
 from django.core.cache import cache
 
-from routing.risk import RiskLevel, evaluate_checkpoint_risk
-from routing.validators import validate_finite_float
+from routing.domain.risk import RiskLevel, evaluate_checkpoint_risk
+from routing.domain.validators import validate_finite_float
 
 COMPASS_DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 MAX_MATCH_GAP_SECONDS = 5400  # 90 minutes beyond forecast horizon -> Unknown
