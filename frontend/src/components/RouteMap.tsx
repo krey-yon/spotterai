@@ -758,29 +758,6 @@ export function RouteMap({
                     </li>
                   ))}
                 </ul>
-                <div className="forecast-stepper">
-                  <button
-                    type="button"
-                    onClick={() => onHourChange(Math.max(0, hourOffset - 1))}
-                    disabled={hourOffset <= 0}
-                    aria-label="Step forecast backward 1 hour"
-                    title="Step back 1 hour"
-                    className="forecast-step"
-                  >
-                    −1h
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onHourChange(Math.min(48, hourOffset + 1))}
-                    disabled={hourOffset >= 48}
-                    aria-label="Step forecast forward 1 hour"
-                    title="Step forward 1 hour"
-                    className="forecast-step"
-                  >
-                    +1h
-                  </button>
-                </div>
               </div>
               <div className="map-legend-risk">
                 <span className="sr-only">Route lines · risk at truck ETA. Scores @ truck ETA.</span>

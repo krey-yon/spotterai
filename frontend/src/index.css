@@ -690,30 +690,6 @@ input[type="range"].rw-slider {
   box-shadow: 0 4px 16px rgb(15 23 42 / 13%);
 }
 
-.forecast-stepper {
-  display: flex;
-  gap: 4px;
-  margin-top: 4px;
-}
-
-.forecast-step {
-  min-width: 26px;
-  height: 18px;
-  border: 1px solid var(--rw-border);
-  border-radius: 4px;
-  color: var(--rw-muted);
-  font-size: 9px;
-  font-weight: 650;
-}
-
-.forecast-step:disabled {
-  opacity: 0.45;
-}
-
-.forecast-step:hover:not(:disabled) {
-  background: #edf3fa;
-}
-
 @media (max-width: 480px) {
   .corridor-map {
     min-height: 370px;

@@ -354,8 +354,7 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/Max 200,000 lb/i)).toBeInTheDocument();
   });
 
-  it("shows Outdated banner, dual-clock legend, and +/-1h forecast step controls", () => {
-    const onHourChange = vi.fn();
+  it("shows Outdated banner and dual-clock legend without removed forecast step buttons", () => {
     render(
       <div>
         <RouteComparisonTable
@@ -378,7 +377,7 @@ describe("Route Weather UI components", () => {
           hourOffset={6}
           isPlaying={false}
           onTogglePlay={vi.fn()}
-          onHourChange={onHourChange}
+          onHourChange={vi.fn()}
           onSelectRoute={vi.fn()}
           onSelectCheckpoint={vi.fn()}
         />
@@ -389,10 +388,8 @@ describe("Route Weather UI components", () => {
     expect(screen.getByText(/Route lines · risk at truck ETA/i)).toBeInTheDocument();
     expect(screen.getByText(/Map overlay · forecast/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Step forecast forward 1 hour/i }));
-    expect(onHourChange).toHaveBeenCalledWith(7);
-    fireEvent.click(screen.getByRole("button", { name: /Step forecast backward 1 hour/i }));
-    expect(onHourChange).toHaveBeenCalledWith(5);
+    expect(screen.queryByRole("button", { name: /Step forecast forward 1 hour/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Step forecast backward 1 hour/i })).not.toBeInTheDocument();
 
     const legendBtn = screen.getByRole("button", { name: /Route Weather \(Next 48h\)/i });
     expect(screen.getByText(/minimal weather impact/i)).toBeInTheDocument();
