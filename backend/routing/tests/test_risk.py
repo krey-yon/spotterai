@@ -166,7 +166,7 @@ class TestVoronoiAndRanking:
         assert ranked[0]["is_recommended"] is True
         assert rec["recommended_code"] == "R1"
         assert rec["fastest_code"] == "R3"
-        assert "avoids 10 severe miles" in rec["headline"]
+        assert "avoids ~10 est. severe miles" in rec["headline"]
 
     def test_unknown_weather_not_counted_as_low_and_excluded_from_recommendation(self) -> None:
         cps = [
@@ -255,7 +255,7 @@ class TestVoronoiAndRanking:
         ]
         ranked, _ = rank_routes(routes)
         assert ranked[0]["role_subtitle"] == "392 mi · Best safety tradeoff"
-        assert ranked[1]["role_subtitle"] == "374 mi · 18 min faster than R1 · 100 high mi"
+        assert ranked[1]["role_subtitle"] == "374 mi · 18 min faster than R1 · ~100 est. high mi"
 
     def test_compute_worst_stretch_finds_peak_contiguous_run(self) -> None:
         cps = [
@@ -292,7 +292,44 @@ class TestVoronoiAndRanking:
         ws = summary["worst_stretch"]
         assert ws is not None
         assert ws["checkpoint_index"] == 3
+        assert ws["peak_label"] == "I-90 / Rochester"
         assert ws["start_label"] == "I-90 / Syracuse"
         assert ws["end_label"] == "I-90 / Rochester"
         assert ws["start_mile"] == 275.0
         assert ws["end_mile"] == 350.0
+
+    def test_snow_precision_distinguishes_threshold_and_marks_detours(self) -> None:
+        just_below = evaluate_checkpoint_risk(10.0, 0.0, 1.97, 30000)
+        at_threshold = evaluate_checkpoint_risk(10.0, 0.0, 2.02, 30000)
+        assert just_below.snow_level == RiskLevel.HIGH
+        assert at_threshold.snow_level == RiskLevel.SEVERE
+        assert any("1.97 in/hr" in r for r in just_below.reasons)
+        assert any("2.02 in/hr" in r for r in at_threshold.reasons)
+
+        ranked, _ = rank_routes(
+            [
+                {
+                    "id": "direct",
+                    "distance_miles": 10.0,
+                    "summary": {
+                        "severe_miles": 0.0,
+                        "high_miles": 0.0,
+                        "average_risk": 0.0,
+                        "duration_seconds": 600,
+                        "has_no_travel": False,
+                    },
+                },
+                {
+                    "id": "detour",
+                    "distance_miles": 46.0,
+                    "summary": {
+                        "severe_miles": 0.0,
+                        "high_miles": 0.0,
+                        "average_risk": 0.0,
+                        "duration_seconds": 4400,
+                        "has_no_travel": False,
+                    },
+                },
+            ]
+        )
+        assert "+36 mi detour" in ranked[1]["role_subtitle"]

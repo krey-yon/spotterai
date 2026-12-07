@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from rest_framework import serializers
 
@@ -68,3 +68,20 @@ class AnalyzeRoutesRequestSerializer(serializers.Serializer):
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=UTC)
         return dt.astimezone(UTC)
+
+    def validate(self, attrs: dict) -> dict:
+        if attrs.get("mode") == "live":
+            dep_dt: datetime = attrs["departure_time"]
+            now_utc = datetime.now(UTC)
+            earliest = now_utc - timedelta(days=1)
+            latest = now_utc + timedelta(days=14)
+            if dep_dt < earliest or dep_dt > latest:
+                raise serializers.ValidationError(
+                    {
+                        "departure_time": [
+                            "Live weather forecasts are available from 1 day ago through 14 days ahead. "
+                            "Choose a nearer departure time or switch to Demo data."
+                        ]
+                    }
+                )
+        return attrs

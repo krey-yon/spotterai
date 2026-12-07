@@ -103,17 +103,18 @@ def analyze_live_routes(
 
         summary = summarize_route_risk(cps, r["distance_miles"], r["duration_seconds"])
         segments_geojson = build_route_segments(r["coords"], cps)
-        analyzed_routes.append(
-            {
-                "id": r["id"],
-                "distance_miles": r["distance_miles"],
-                "duration_seconds": r["duration_seconds"],
-                "geometry": {"type": "LineString", "coordinates": r["coords"]},
-                "segments_geojson": segments_geojson,
-                "checkpoints": cps,
-                "summary": summary,
-            }
-        )
+        route_entry: dict[str, Any] = {
+            "id": r["id"],
+            "distance_miles": r["distance_miles"],
+            "duration_seconds": r["duration_seconds"],
+            "geometry": {"type": "LineString", "coordinates": r["coords"]},
+            "segments_geojson": segments_geojson,
+            "checkpoints": cps,
+            "summary": summary,
+        }
+        if r.get("truck_warning"):
+            route_entry["truck_warning"] = r["truck_warning"]
+        analyzed_routes.append(route_entry)
 
     corridor_series = weather_series[len(checkpoint_coords) :]
     heatmap_frames = build_heatmap_frames(
@@ -124,6 +125,10 @@ def analyze_live_routes(
     return {
         "mode": "live",
         "rules_version": "spotter-v1",
+        "routing_disclaimer": (
+            "Driving times only — commercial truck restrictions (weight, bridge clearance, "
+            "hazmat, unpaved/BLM roads) and border/customs delays are not verified."
+        ),
         "routes_requested": 3,
         "routes_returned": len(ranked_routes),
         "origin": origin,

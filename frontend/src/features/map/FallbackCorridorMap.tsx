@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Info, X } from "lucide-react";
 import {
   formatEtMonthDayTime,
@@ -18,6 +18,7 @@ interface FallbackCorridorMapProps {
   reasonMessage?: string;
   onSelectRoute: (routeId: RouteId) => void;
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
+  onCloseCheckpoint?: () => void;
 }
 
 const VIEW_W = 800;
@@ -48,23 +49,20 @@ export function FallbackCorridorMap({
   reasonMessage,
   onSelectRoute,
   onSelectCheckpoint,
+  onCloseCheckpoint,
 }: FallbackCorridorMapProps) {
-  const [closedCard, setClosedCard] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const selectedRoute = useMemo(
     () => routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null,
     [routes, selectedRouteId],
   );
 
-  // Reset closed flag whenever a new checkpoint is selected
-  const [lastCpKey, setLastCpKey] = useState<string>("");
-  const currentCpKey = selectedCheckpoint
-    ? `${selectedRoute?.id}-${selectedCheckpoint.index}`
-    : "";
-  if (currentCpKey !== lastCpKey) {
-    setLastCpKey(currentCpKey);
-    if (closedCard) setClosedCard(false);
-  }
+  useEffect(() => {
+    if (selectedCheckpoint && dialogRef.current) {
+      dialogRef.current.focus();
+    }
+  }, [selectedCheckpoint]);
 
   const projector = useMemo(() => {
     const allCoords: Array<[number, number]> = [];
@@ -126,8 +124,6 @@ export function FallbackCorridorMap({
     refRoute?.geometry.coordinates[refRoute.geometry.coordinates.length - 1];
   const startXY = startCoord ? projector.toXY(startCoord[0], startCoord[1]) : null;
   const endXY = endCoord ? projector.toXY(endCoord[0], endCoord[1]) : null;
-
-  const badgeFractions = [0.54, 0.44, 0.5];
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-gradient-to-br from-[#E6F0FA] via-[#EEF4FA] to-[#DCE8F5]">
@@ -286,54 +282,95 @@ export function FallbackCorridorMap({
                 fill="#FFFFFF"
                 stroke={cp.risk_color}
                 strokeWidth={isFocused ? 3 : isSelected ? 2.5 : 2}
-                className="cursor-pointer"
+                tabIndex={0}
+                role="button"
+                aria-label={`${route.code} checkpoint ${cp.index}: ${cp.label}, ${cp.risk_label}`}
+                className="cursor-pointer focus:outline-none"
                 onClick={() => {
                   onSelectRoute(route.id);
                   onSelectCheckpoint(cp);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectRoute(route.id);
+                    onSelectCheckpoint(cp);
+                  }
                 }}
               />
             );
           });
         })}
 
-        {/* Route code pills (R1, R2, R3) */}
-        {routes.map((route, idx) => {
-          const coords = route.geometry.coordinates;
-          if (!coords.length) return null;
-          const frac = badgeFractions[idx % badgeFractions.length];
-          const midPt =
-            coords[Math.min(coords.length - 1, Math.floor(coords.length * frac))];
-          const { x, y } = projector.toXY(midPt[0], midPt[1]);
-          return (
-            <g
-              key={`pill-${route.id}`}
-              transform={`translate(${x}, ${y})`}
-              className="cursor-pointer"
-              onClick={() => onSelectRoute(route.id)}
-            >
-              <rect
-                x={-16}
-                y={-11}
-                width={32}
-                height={22}
-                rx={6}
-                fill={route.badge_color}
-                stroke="#FFFFFF"
-                strokeWidth={2}
-              />
-              <text
-                x={0}
-                y={4}
-                textAnchor="middle"
-                fill="#FFFFFF"
-                fontSize={11}
-                fontWeight={700}
+        {/* Route code pills (R1, R2, R3) with collision-aware placement */}
+        {(() => {
+          const placed: Array<{ x: number; y: number }> = [];
+          const candidateFracs = [0.5, 0.36, 0.64, 0.24, 0.76];
+          return routes.map((route, idx) => {
+            const coords = route.geometry.coordinates;
+            if (!coords.length) return null;
+            let bestPt = projector.toXY(coords[0][0], coords[0][1]);
+            let bestScore = -1;
+            for (const frac of candidateFracs) {
+              const raw = coords[Math.min(coords.length - 1, Math.floor(coords.length * frac))];
+              const cand = projector.toXY(raw[0], raw[1]);
+              const minDist =
+                placed.length === 0
+                  ? 9999
+                  : Math.min(...placed.map((p) => Math.hypot(cand.x - p.x, cand.y - p.y)));
+              if (minDist > bestScore) {
+                bestScore = minDist;
+                bestPt = cand;
+              }
+            }
+            if (bestScore < 36 && placed.length > 0) {
+              bestPt = {
+                x: bestPt.x + (idx % 2 === 0 ? -24 : 24),
+                y: bestPt.y + (idx % 2 === 0 ? -16 : 16),
+              };
+            }
+            placed.push(bestPt);
+            const { x, y } = bestPt;
+            return (
+              <g
+                key={`pill-${route.id}`}
+                transform={`translate(${x}, ${y})`}
+                tabIndex={0}
+                role="button"
+                aria-label={`Select ${route.code} ${route.role_title}`}
+                className="cursor-pointer focus:outline-none"
+                onClick={() => onSelectRoute(route.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectRoute(route.id);
+                  }
+                }}
               >
-                {route.code}
-              </text>
-            </g>
-          );
-        })}
+                <rect
+                  x={-16}
+                  y={-11}
+                  width={32}
+                  height={22}
+                  rx={6}
+                  fill={route.badge_color}
+                  stroke="#FFFFFF"
+                  strokeWidth={2}
+                />
+                <text
+                  x={0}
+                  y={4}
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize={11}
+                  fontWeight={700}
+                >
+                  {route.code}
+                </text>
+              </g>
+            );
+          });
+        })()}
 
         {/* Origin & Destination endpoint pills */}
         {startXY && (
@@ -400,8 +437,20 @@ export function FallbackCorridorMap({
       </svg>
 
       {/* Selected checkpoint inspection card inside 2D fallback */}
-      {selectedCheckpoint && !closedCard && (
-        <div className="absolute right-3 bottom-3 z-20 w-[265px] rounded-xl border border-slate-200 bg-white/95 p-3 text-xs text-slate-900 shadow-lg backdrop-blur-xs">
+      {selectedCheckpoint && (
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-label={`Checkpoint details: ${selectedCheckpoint.label}`}
+          tabIndex={-1}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              onCloseCheckpoint?.();
+            }
+          }}
+          className="absolute right-3 bottom-3 z-20 w-[265px] rounded-xl border border-slate-200 bg-white/95 p-3 text-xs text-slate-900 shadow-lg backdrop-blur-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <strong className="text-[12.5px]">{selectedCheckpoint.label}</strong>
@@ -415,8 +464,8 @@ export function FallbackCorridorMap({
             <button
               type="button"
               aria-label="Close checkpoint inspection"
-              onClick={() => setClosedCard(true)}
-              className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              onClick={() => onCloseCheckpoint?.()}
+              className="rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -438,7 +487,7 @@ export function FallbackCorridorMap({
               Snow:{" "}
               <strong>
                 {selectedCheckpoint.snow_in_hr !== null
-                  ? `${selectedCheckpoint.snow_in_hr.toFixed(1)} in/hr`
+                  ? `${selectedCheckpoint.snow_in_hr.toFixed(2)} in/hr`
                   : "Unknown"}
               </strong>
             </span>

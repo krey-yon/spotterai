@@ -128,19 +128,70 @@ export function TopBar({
     openDownward ? "top-full mt-2.5" : "bottom-full mb-2.5"
   } ${alignLeft ? "left-0" : "right-0"}`;
 
+  const triggerBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleDocKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        triggerBtnRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", handleDocKeyDown);
+    return () => document.removeEventListener("keydown", handleDocKeyDown);
+  }, [menuOpen]);
+
+  const getMenuItems = () =>
+    Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menu"] button') ?? [],
+    );
+
+  const focusMenuItemAt = (index: number) => {
+    const items = getMenuItems();
+    if (!items.length) return;
+    const wrapped = (index + items.length) % items.length;
+    items[wrapped]?.focus();
+  };
+
   return (
     <div
       ref={menuRef}
       style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
       className={`fixed z-50 ${position ? "" : "bottom-4 right-4"}`}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && menuOpen) {
+      onBlur={(event) => {
+        if (!menuOpen) return;
+        const nextFocused = event.relatedTarget as Node | null;
+        if (!nextFocused || !menuRef.current?.contains(nextFocused)) {
           setMenuOpen(false);
-          menuRef.current?.querySelector("button")?.focus();
+        }
+      }}
+      onKeyDown={(event) => {
+        if (!menuOpen) return;
+        const items = getMenuItems();
+        if (!items.length) return;
+        const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          focusMenuItemAt(currentIdx < 0 ? 0 : currentIdx + 1);
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          focusMenuItemAt(currentIdx < 0 ? items.length - 1 : currentIdx - 1);
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          focusMenuItemAt(0);
+        } else if (event.key === "End") {
+          event.preventDefault();
+          focusMenuItemAt(items.length - 1);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          setMenuOpen(false);
+          triggerBtnRef.current?.focus();
         }
       }}
     >
       <button
+        ref={triggerBtnRef}
         type="button"
         onPointerDown={handlePointerDown}
         onClick={() => {
@@ -149,6 +200,20 @@ export function TopBar({
             return;
           }
           setMenuOpen((prev) => !prev);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setMenuOpen(true);
+            window.requestAnimationFrame(() => focusMenuItemAt(0));
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setMenuOpen(true);
+            window.requestAnimationFrame(() => {
+              const items = getMenuItems();
+              focusMenuItemAt(items.length - 1);
+            });
+          }
         }}
         aria-expanded={menuOpen}
         aria-haspopup="menu"
@@ -192,6 +257,7 @@ export function TopBar({
             <div className="mt-1.5 grid grid-cols-2 gap-1.5">
               <button
                 type="button"
+                aria-pressed={mode === "demo"}
                 onClick={() => {
                   onSelectMode("demo");
                   setMenuOpen(false);
@@ -213,6 +279,7 @@ export function TopBar({
               </button>
               <button
                 type="button"
+                aria-pressed={mode === "live"}
                 onClick={() => {
                   onSelectMode("live");
                   setMenuOpen(false);

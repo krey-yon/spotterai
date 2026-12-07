@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import {
   formatDuration,
-  formatEtTimeOnly,
+  formatEtCheckpointTime,
+  type CheckpointInterval,
   type RecommendationBannerData,
   type RouteId,
   type RouteOption,
@@ -26,13 +27,18 @@ interface RouteComparisonTableProps {
   selectedRouteId: RouteId | "";
   originName: string;
   destinationName: string;
+  departureUtc?: string;
+  intervalMiles?: CheckpointInterval;
+  routingDisclaimer?: string;
   recommendation?: RecommendationBannerData | null;
   routesRequested?: number;
   routesReturned?: number;
   isStale?: boolean;
+  hasFormErrors?: boolean;
   loading: boolean;
   inspectLabel?: string | null;
   onInspectWorst?: () => void;
+  onCancel?: () => void;
   onSelectRoute: (routeId: RouteId) => void;
 }
 
@@ -41,13 +47,18 @@ export function RouteComparisonTable({
   selectedRouteId,
   originName,
   destinationName,
+  departureUtc,
+  intervalMiles,
+  routingDisclaimer,
   recommendation,
   routesRequested,
   routesReturned,
   isStale = false,
+  hasFormErrors = false,
   loading,
   inspectLabel,
   onInspectWorst,
+  onCancel,
   onSelectRoute,
 }: RouteComparisonTableProps) {
   const [sortCol, setSortCol] = useState<SortColumn>("recommended");
@@ -119,10 +130,19 @@ export function RouteComparisonTable({
   if (recommendation?.severity_status === "recommended" && recommendedRoute && fastestRoute) {
     plainContext = `${formatDuration(recommendedRoute.duration_seconds)} vs. ${formatDuration(fastestRoute.duration_seconds)} fastest · ${originName} → ${destinationName}`;
   } else if (isOptimal && recommendedRoute) {
-    plainContext = `${Math.round(recommendedRoute.distance_miles)} mi · ${Math.round(recommendedRoute.summary.severe_miles)} severe mi · ${originName} → ${destinationName}`;
+    plainContext = `${Math.round(recommendedRoute.distance_miles)} mi · ~${Math.round(recommendedRoute.summary.severe_miles)} est. severe mi · ${originName} → ${destinationName}`;
   } else if (recommendation?.subheadline) {
     plainContext = recommendation.subheadline;
   }
+  if (intervalMiles) {
+    plainContext = `${plainContext} · Est. from ${intervalMiles}-mi checkpoints`;
+  }
+
+  const hasPartialForecast = routes.some(
+    (r) => r.summary.is_incomplete || (r.summary.unknown_miles ?? 0) > 0,
+  );
+  const ariaSortFor = (col: SortColumn): "ascending" | "descending" | "none" =>
+    sortCol === col ? (sortDir === "asc" ? "ascending" : "descending") : "none";
 
   return (
     <section
@@ -206,24 +226,46 @@ export function RouteComparisonTable({
         </div>
       </div>
 
-      {isStale && !loading && (
+      {hasFormErrors ? (
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900"
+          className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-800"
         >
-          <span>Inputs changed — click Calculate Routes to update.</span>
+          <span>Showing last valid trip — fix invalid inputs above before recalculating.</span>
         </div>
+      ) : (
+        isStale &&
+        !loading && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900"
+          >
+            <span>Inputs changed — click Calculate Routes to update.</span>
+          </div>
+        )
       )}
 
       {loading && routes.length > 0 && (
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2 border-b border-blue-100 bg-blue-50/80 px-3.5 py-1.5 text-xs font-medium text-[#1D5FD1]"
+          className="flex items-center justify-between gap-2 border-b border-blue-100 bg-blue-50/80 px-3.5 py-1.5 text-xs font-medium text-[#1D5FD1]"
         >
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-          <span>Updating routes...</span>
+          <span className="flex items-center gap-2">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            <span>Updating routes...</span>
+          </span>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#1D5FD1] hover:bg-blue-50"
+            >
+              Cancel
+            </button>
+          )}
         </div>
       )}
 
@@ -231,19 +273,29 @@ export function RouteComparisonTable({
         role="region"
         aria-label="Route metrics"
         tabIndex={0}
-        className={`overflow-x-auto transition-opacity ${loading && routes.length > 0 ? "opacity-65" : ""}`}
+        className={`overflow-x-auto transition-opacity ${
+          hasFormErrors
+            ? "opacity-55"
+            : loading && routes.length > 0
+              ? "opacity-65"
+              : ""
+        }`}
       >
         <table className="dashboard-table comparison-table">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-700">
               <th scope="col" className="w-7 py-2 pl-4 pr-1.5">#</th>
               <th scope="col" className="px-1.5 py-2">Route</th>
-              <th scope="col" className="text-right">
+              <th scope="col" aria-sort={ariaSortFor("distance")} className="text-right">
                 <button type="button" onClick={() => toggleSort("distance")} className="table-sort">
                   Distance <SortIcon col="distance" />
                 </button>
               </th>
-              <th scope="col" className="whitespace-nowrap px-1.5 py-2 text-right">
+              <th
+                scope="col"
+                aria-sort={ariaSortFor("severe")}
+                className="whitespace-nowrap px-1.5 py-2 text-right"
+              >
                 <button
                   type="button"
                   onClick={() => toggleSort("severe")}
@@ -255,7 +307,11 @@ export function RouteComparisonTable({
                   <SortIcon col="severe" />
                 </button>
               </th>
-              <th scope="col" className="whitespace-nowrap px-1.5 py-2 text-right">
+              <th
+                scope="col"
+                aria-sort={ariaSortFor("high")}
+                className="whitespace-nowrap px-1.5 py-2 text-right"
+              >
                 <button
                   type="button"
                   onClick={() => toggleSort("high")}
@@ -267,11 +323,14 @@ export function RouteComparisonTable({
                   <SortIcon col="high" />
                 </button>
               </th>
-              <th scope="col" className="whitespace-nowrap py-2 pl-1.5 pr-4 text-right">
+              <th
+                scope="col"
+                aria-sort={ariaSortFor("duration")}
+                className="whitespace-nowrap py-2 pl-1.5 pr-4 text-right"
+              >
                 <button
                   type="button"
                   onClick={() => toggleSort("duration")}
-                  aria-label="Arrival"
                   className={`inline-flex items-center gap-1 hover:text-slate-900 focus-visible:outline-none focus-visible:underline ${
                     sortCol === "duration" ? "font-bold text-[#1D5FD1]" : ""
                   }`}
@@ -293,13 +352,30 @@ export function RouteComparisonTable({
             {sortedRoutes.map((route) => {
               const selected = route.id === selectedRouteId;
               const lastCp = route.checkpoints[route.checkpoints.length - 1];
-              const etaLabel = lastCp ? `${formatEtTimeOnly(lastCp.eta_utc)} ET` : "—";
+              const depRef = departureUtc ?? route.checkpoints[0]?.eta_utc;
+              const etaLabel = lastCp
+                ? `${formatEtCheckpointTime(lastCp.eta_utc, depRef, false)} ET`
+                : "—";
               const durLabel = formatDuration(route.duration_seconds);
               const loadRuleCount =
                 route.summary.load_override_count ??
                 route.checkpoints.filter((c) => c.load_override_applied).length;
               const severeMi = Math.round(route.summary.severe_miles);
               const highMi = Math.round(route.summary.high_miles);
+              const unknownMi = Math.round(route.summary.unknown_miles ?? 0);
+              const coveragePct =
+                route.summary.coverage !== undefined
+                  ? Math.round(route.summary.coverage * 100)
+                  : 100;
+              const isIncomplete = Boolean(route.summary.is_incomplete || unknownMi > 0);
+              const isZeroCovered = isIncomplete && coveragePct === 0;
+              const extraDetour =
+                fastestRoute &&
+                route.id !== fastestRoute.id &&
+                fastestRoute.distance_miles > 0 &&
+                route.distance_miles > fastestRoute.distance_miles * 1.5
+                  ? Math.round(route.distance_miles - fastestRoute.distance_miles)
+                  : 0;
 
               return (
                 <tr
@@ -349,14 +425,27 @@ export function RouteComparisonTable({
                               <span className="sr-only">Heavy load alert</span>
                             </span>
                           )}
+                          {route.truck_warning && (
+                            <span
+                              title={route.truck_warning}
+                              className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
+                            >
+                              Unverified rural/BLM road
+                            </span>
+                          )}
+                          {extraDetour >= 5 && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                              +{extraDetour} mi detour
+                            </span>
+                          )}
                           {route.summary.has_no_travel && (
                             <span className="comparison-route-detail rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                               Unsafe
                             </span>
                           )}
-                          {route.summary.is_incomplete && (
+                          {isIncomplete && (
                             <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                              Partial forecast
+                              Partial forecast · {unknownMi} mi unmeasured ({coveragePct}% covered)
                             </span>
                           )}
                         </div>
@@ -367,18 +456,28 @@ export function RouteComparisonTable({
                     {Math.round(route.distance_miles)} mi
                   </td>
                   <td
+                    title={
+                      isIncomplete
+                        ? `Measured only within ${coveragePct}% forecast coverage (${unknownMi} mi unmeasured)`
+                        : undefined
+                    }
                     className={`whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums ${
                       severeMi > 0 ? "font-bold text-red-700" : "font-medium text-slate-500"
                     }`}
                   >
-                    {severeMi} mi
+                    {isZeroCovered ? "—" : isIncomplete && severeMi === 0 ? `${severeMi} mi*` : `${severeMi} mi`}
                   </td>
                   <td
+                    title={
+                      isIncomplete
+                        ? `Measured only within ${coveragePct}% forecast coverage (${unknownMi} mi unmeasured)`
+                        : undefined
+                    }
                     className={`whitespace-nowrap px-1.5 py-2.5 text-right tabular-nums ${
                       highMi > 0 ? "font-bold text-purple-700" : "font-medium text-slate-500"
                     }`}
                   >
-                    {highMi} mi
+                    {isZeroCovered ? "—" : isIncomplete && highMi === 0 ? `${highMi} mi*` : `${highMi} mi`}
                   </td>
                   <td className="whitespace-nowrap py-2.5 pl-1.5 pr-4 text-right tabular-nums text-slate-900">
                     <span className="font-semibold">{etaLabel}</span>{" "}
@@ -390,6 +489,19 @@ export function RouteComparisonTable({
           </tbody>
         </table>
       </div>
+      {(routingDisclaimer || hasPartialForecast) && (
+        <div className="border-t border-slate-100 bg-slate-50/60 px-3.5 py-1.5 text-[11px] leading-snug text-slate-600">
+          {hasPartialForecast && (
+            <span className="mr-2 font-medium text-slate-700">
+              *0 mi* on partial rows counts only measured miles inside the forecast window.
+            </span>
+          )}
+          <span>
+            {routingDisclaimer ??
+              "Driving times only — commercial truck restrictions and border delays are not verified."}
+          </span>
+        </div>
+      )}
     </section>
   );
 }

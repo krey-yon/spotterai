@@ -67,3 +67,42 @@ export function resolveModeForLocations(
   }
   return baseMode;
 }
+
+export function areSameLocation(a: LocationValue, b: LocationValue): boolean {
+  if (
+    typeof a.lat === "number" &&
+    typeof a.lng === "number" &&
+    typeof b.lat === "number" &&
+    typeof b.lng === "number" &&
+    Number.isFinite(a.lat) &&
+    Number.isFinite(a.lng) &&
+    Number.isFinite(b.lat) &&
+    Number.isFinite(b.lng)
+  ) {
+    // Compare coordinates within ~0.5 miles (approx 0.007 deg)
+    const dLat = a.lat - b.lat;
+    const dLng = a.lng - b.lng;
+    return Math.hypot(dLat, dLng) < 0.007;
+  }
+  const aName = a.name.trim().toLowerCase();
+  const bName = b.name.trim().toLowerCase();
+  return Boolean(aName && bName && aName === bName);
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+export function validateLiveDepartureWindow(
+  isoUtc: string,
+  now: Date = new Date(),
+): string | null {
+  const depMs = Date.parse(isoUtc);
+  if (!Number.isFinite(depMs)) {
+    return "Enter a valid departure date and time.";
+  }
+  const earliest = now.getTime() - 1 * MS_PER_DAY;
+  const latest = now.getTime() + 14 * MS_PER_DAY;
+  if (depMs < earliest || depMs > latest) {
+    return "Live forecasts cover 1 day ago through 14 days ahead — adjust date or switch to Demo data.";
+  }
+  return null;
+}

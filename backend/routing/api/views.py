@@ -8,7 +8,7 @@ from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from routing.domain import analyze_live_routes
+from routing.domain import analyze_live_routes, haversine_miles
 from routing.services import (
     DirectionsError,
     GeocodingError,
@@ -159,6 +159,16 @@ def analyze_routes_view(request: Request) -> Response:
             "GEOCODING_FAILED",
             str(exc),
             status.HTTP_400_BAD_REQUEST,
+        )
+
+    if haversine_miles(origin["lat"], origin["lng"], destination["lat"], destination["lng"]) < 0.5:
+        if claim is not None:
+            release_idempotency_key(claim.cache_key)
+        return api_error_response(
+            "VALIDATION_ERROR",
+            "Origin and destination must be different locations.",
+            status.HTTP_400_BAD_REQUEST,
+            details={"destination": ["Choose a destination different from the origin."]},
         )
 
     departure_utc: datetime = data["departure_time"]

@@ -32,6 +32,7 @@ interface CheckpointDetailPanelProps {
   intervalMiles: CheckpointInterval;
   mode?: DataMode;
   loading?: boolean;
+  hasFormErrors?: boolean;
   selectedCheckpointIndex: number | null;
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
 }
@@ -46,6 +47,7 @@ export function CheckpointDetailPanel({
   intervalMiles,
   mode,
   loading = false,
+  hasFormErrors = false,
   selectedCheckpointIndex,
   onSelectCheckpoint,
 }: CheckpointDetailPanelProps) {
@@ -282,7 +284,10 @@ export function CheckpointDetailPanel({
       <p className="checkpoint-summary mt-0.5 text-[11px] leading-tight text-slate-600 tabular-nums">
         {originName} → {destinationName} ·{" "}
         {route.checkpoints.length} checkpoints ·{" "}
-        {Math.round(route.summary.severe_miles)} severe mi ·{" "}
+        ~{Math.round(route.summary.severe_miles)} est. severe mi ·{" "}
+        {(route.summary.unknown_miles ?? 0) > 0 && (
+          <span>{Math.round(route.summary.unknown_miles ?? 0)} unmeasured mi · </span>
+        )}
         {Math.round(route.distance_miles)} mi ·{" "}
         <span className="whitespace-nowrap">{formatDuration(route.duration_seconds)}</span>
       </p>
@@ -294,7 +299,9 @@ export function CheckpointDetailPanel({
           role="region"
           aria-label="Checkpoint rows"
           tabIndex={0}
-          className={`checkpoint-scroll ${expandedAll ? "overflow-x-auto" : "overflow-auto"}`}
+          className={`checkpoint-scroll transition-opacity ${
+            hasFormErrors ? "opacity-55 " : ""
+          }${expandedAll ? "overflow-x-auto" : "overflow-auto"}`}
         >
           <table className="dashboard-table checkpoint-table">
             <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
@@ -319,18 +326,50 @@ export function CheckpointDetailPanel({
                 const elevated = isElevatedRisk(cp.risk_level);
                 const selected = selectedCheckpointIndex === cp.index;
 
-                const hasSnow = (cp.snow_in_hr ?? 0) > 0;
-                const hasRain = (cp.rain_in_hr ?? 0) > 0;
-                const hasWind = (cp.wind_mph ?? 0) >= 25;
-                const WeatherIcon = hasSnow ? Snowflake : hasRain ? CloudRain : hasWind ? Wind : cp.temp_f !== null ? Thermometer : HelpCircle;
-                const weatherLabel = hasSnow ? "Snow" : hasRain ? "Rain" : hasWind ? "Windy" : cp.temp_f === null ? "Unknown" : "Temperature";
-                const weatherDetails = [
-                  cp.rain_in_hr !== null && `Rain ${cp.rain_in_hr.toFixed(2)} in/hr`,
-                  cp.snow_in_hr !== null && `Snow ${cp.snow_in_hr.toFixed(1)} in/hr`,
-                  cp.wind_mph !== null && `Wind ${cp.wind_dir} ${Math.round(cp.wind_mph)} mph`,
-                ].filter(Boolean).join(" · ");
+                const isUnavailable = cp.risk_level === "unknown";
+                const hasSnow = !isUnavailable && (cp.snow_in_hr ?? 0) > 0;
+                const hasRain = !isUnavailable && (cp.rain_in_hr ?? 0) > 0;
+                const hasWind = !isUnavailable && (cp.wind_mph ?? 0) >= 25;
+                const WeatherIcon = isUnavailable
+                  ? HelpCircle
+                  : hasSnow
+                    ? Snowflake
+                    : hasRain
+                      ? CloudRain
+                      : hasWind
+                        ? Wind
+                        : cp.temp_f !== null
+                          ? Thermometer
+                          : HelpCircle;
+                const weatherLabel = isUnavailable
+                  ? "Forecast unavailable"
+                  : hasSnow
+                    ? "Snow"
+                    : hasRain
+                      ? "Rain"
+                      : hasWind
+                        ? "Windy"
+                        : cp.temp_f === null
+                          ? "Forecast unavailable"
+                          : "Temperature";
+                const weatherDetails = isUnavailable
+                  ? "Weather forecast unavailable at truck ETA"
+                  : [
+                      cp.rain_in_hr !== null && `Rain ${cp.rain_in_hr.toFixed(2)} in/hr`,
+                      cp.snow_in_hr !== null && `Snow ${cp.snow_in_hr.toFixed(2)} in/hr`,
+                      cp.wind_mph !== null && `Wind ${cp.wind_dir} ${Math.round(cp.wind_mph)} mph`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
                 const reasons = cp.reasons.filter((reason) => reason !== "Conditions within normal limits").join(" · ");
                 const riskReason = reasons || (cp.risk_level === "low" ? "—" : cp.risk_label);
+                const dataBadge = isUnavailable
+                  ? "Unavailable"
+                  : mode === "demo"
+                    ? "Demo"
+                    : mode === "live"
+                      ? "Live"
+                      : "—";
 
                 return (
                   <tr
@@ -371,15 +410,19 @@ export function CheckpointDetailPanel({
                     <td title={weatherDetails || undefined} className="whitespace-nowrap text-slate-700">
                       <div className="checkpoint-weather flex items-center gap-1.5">
                         <WeatherIcon size={14} className={hasSnow || hasRain ? "text-[#1D5FD1]" : "text-slate-500"} aria-hidden="true" />
-                        {cp.temp_f !== null && <span className="tabular-nums">{Math.round(cp.temp_f)}°F</span>}
-                        {(weatherLabel !== "Temperature" || cp.temp_f === null) && <span>{weatherLabel}</span>}
+                        {!isUnavailable && cp.temp_f !== null && <span className="tabular-nums">{Math.round(cp.temp_f)}°F</span>}
+                        {(weatherLabel !== "Temperature" || isUnavailable || cp.temp_f === null) && <span>{weatherLabel}</span>}
                       </div>
                     </td>
                     <td title={riskReason} className={elevated ? "font-semibold text-slate-900" : "text-slate-600"}>
                       <span className="checkpoint-reason">{riskReason}</span>
                     </td>
                     <td>
-                      <span className="checkpoint-source">{mode === "demo" ? "Demo" : mode === "live" ? "Live" : "—"}</span>
+                      <span
+                        className={`checkpoint-source ${isUnavailable ? "text-slate-500" : ""}`}
+                      >
+                        {dataBadge}
+                      </span>
                     </td>
                   </tr>
                 );

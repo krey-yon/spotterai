@@ -1,21 +1,49 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   Calendar,
   Route as RouteIcon,
   Truck,
+  X,
 } from "lucide-react";
 import {
+  areSameLocation,
   etLocalInputToUtcIso,
   formatEtMonthDayTime,
   isVerifiedLocation,
+  resolveModeForLocations,
   toEtLocalInputValue,
+  validateLiveDepartureWindow,
   type CheckpointInterval,
+  type DataMode,
   type LocationValue,
 } from "../../domain";
 import { LocationCombobox } from "./LocationCombobox";
 
 const MAX_PAYLOAD_LBS = 200000;
+
+function validatePayloadInput(
+  raw: string,
+): { valid: true; value: number } | { valid: false; error: string } {
+  const trimmed = raw.replace(/,/g, "").trim();
+  if (!trimmed) {
+    return { valid: false, error: "Enter payload weight" };
+  }
+  if (/^-/.test(trimmed)) {
+    return { valid: false, error: "Payload must be a positive whole number" };
+  }
+  if (/\./.test(trimmed)) {
+    return { valid: false, error: "Enter whole pounds (no decimals)" };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return { valid: false, error: "Enter a valid whole number in pounds" };
+  }
+  const val = Number(trimmed);
+  if (!Number.isFinite(val) || val > MAX_PAYLOAD_LBS) {
+    return { valid: false, error: "Max 200,000 lb" };
+  }
+  return { valid: true, value: val };
+}
 
 interface ControlBarProps {
   origin: LocationValue;
@@ -23,6 +51,7 @@ interface ControlBarProps {
   departureUtc: string;
   loadWeightLbs: number;
   intervalMiles: CheckpointInterval;
+  mode?: DataMode;
   loading: boolean;
   onOriginChange: (next: LocationValue) => void;
   onDestinationChange: (next: LocationValue) => void;
@@ -30,6 +59,8 @@ interface ControlBarProps {
   onDepartureChange: (isoUtc: string) => void;
   onLoadWeightChange: (lbs: number) => void;
   onIntervalChange: (interval: CheckpointInterval) => void;
+  onCancel?: () => void;
+  onValidationStateChange?: (hasErrors: boolean) => void;
   onPrefetchInterval?: (interval: CheckpointInterval) => void;
   onPrefetchSwap?: () => void;
   onSubmit: () => void;
@@ -41,6 +72,7 @@ export function ControlBar({
   departureUtc,
   loadWeightLbs,
   intervalMiles,
+  mode = "demo",
   loading,
   onOriginChange,
   onDestinationChange,
@@ -48,65 +80,107 @@ export function ControlBar({
   onDepartureChange,
   onLoadWeightChange,
   onIntervalChange,
+  onCancel,
+  onValidationStateChange,
   onPrefetchInterval,
   onPrefetchSwap,
   onSubmit,
 }: ControlBarProps) {
   const [editingDate, setEditingDate] = useState(false);
   const [weightFocused, setWeightFocused] = useState(false);
-  const [weightDigits, setWeightDigits] = useState(String(loadWeightLbs));
+  const [weightText, setWeightText] = useState(() =>
+    new Intl.NumberFormat("en-US").format(loadWeightLbs),
+  );
+  const lastSyncedWeightRef = useRef(loadWeightLbs);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [submittedErrors, setSubmittedErrors] = useState<{
     origin?: string;
     destination?: string;
+    departure?: string;
   }>({});
 
   useEffect(() => {
-    if (!weightFocused) {
-      setWeightDigits(String(loadWeightLbs));
+    if (!weightFocused && loadWeightLbs !== lastSyncedWeightRef.current) {
+      lastSyncedWeightRef.current = loadWeightLbs;
+      setWeightText(new Intl.NumberFormat("en-US").format(loadWeightLbs));
     }
   }, [loadWeightLbs, weightFocused]);
 
-  const numericWeight = weightDigits ? Number(weightDigits) : 0;
-  const weightError =
-    weightDigits.length === 0
-      ? "Enter payload weight"
-      : numericWeight > MAX_PAYLOAD_LBS
-        ? "Max 200,000 lb"
-        : undefined;
+  useEffect(() => {
+    if (!loading) {
+      setElapsedSec(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
+  const weightValidation = validatePayloadInput(weightText);
+  const weightError = weightValidation.valid ? undefined : weightValidation.error;
+
+  const sameEndpoints =
+    isVerifiedLocation(origin) &&
+    isVerifiedLocation(destination) &&
+    areSameLocation(origin, destination);
 
   const originError =
     submittedErrors.origin && !isVerifiedLocation(origin) ? submittedErrors.origin : undefined;
-  const destError =
-    submittedErrors.destination && !isVerifiedLocation(destination)
+  const destError = sameEndpoints
+    ? submittedErrors.destination
+    : submittedErrors.destination && !isVerifiedLocation(destination)
       ? submittedErrors.destination
       : undefined;
 
+  const effectiveMode = resolveModeForLocations(origin, destination, mode);
+  const liveDepError =
+    effectiveMode === "live" ? validateLiveDepartureWindow(departureUtc) : null;
+  const departureError =
+    submittedErrors.departure && liveDepError ? liveDepError : undefined;
+
+  const hasValidationErrors = Boolean(
+    originError || destError || weightError || departureError,
+  );
+
+  useEffect(() => {
+    onValidationStateChange?.(hasValidationErrors);
+  }, [hasValidationErrors, onValidationStateChange]);
+
   const intervals: CheckpointInterval[] = [10, 25, 50];
 
+  const handleWeightFocus = () => {
+    setWeightFocused(true);
+    setWeightText((prev) => prev.replace(/,/g, ""));
+  };
+
   const handleWeightChange = (raw: string) => {
-    const digitsOnly = raw.replace(/[^0-9]/g, "");
-    setWeightDigits(digitsOnly);
-    if (digitsOnly.length > 0) {
-      const val = Number(digitsOnly);
-      if (Number.isFinite(val) && val <= MAX_PAYLOAD_LBS) {
-        onLoadWeightChange(val);
-      }
+    setWeightText(raw);
+    const parsed = validatePayloadInput(raw);
+    if (parsed.valid) {
+      lastSyncedWeightRef.current = parsed.value;
+      onLoadWeightChange(parsed.value);
     }
   };
 
   const handleWeightBlur = () => {
     setWeightFocused(false);
-    if (weightDigits.length > 0) {
-      const val = Number(weightDigits);
-      if (Number.isFinite(val) && val <= MAX_PAYLOAD_LBS) {
-        onLoadWeightChange(val);
-      }
+    const parsed = validatePayloadInput(weightText);
+    if (parsed.valid) {
+      lastSyncedWeightRef.current = parsed.value;
+      onLoadWeightChange(parsed.value);
+      setWeightText(new Intl.NumberFormat("en-US").format(parsed.value));
     }
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const nextErrors: { origin?: string; destination?: string } = {};
+    const nextErrors: {
+      origin?: string;
+      destination?: string;
+      departure?: string;
+    } = {};
+
     if (!origin.name.trim()) {
       nextErrors.origin = "Enter an origin";
     } else if (!isVerifiedLocation(origin)) {
@@ -117,14 +191,29 @@ export function ControlBar({
       nextErrors.destination = "Enter a destination";
     } else if (!isVerifiedLocation(destination)) {
       nextErrors.destination = "Select a destination from the dropdown suggestions";
+    } else if (areSameLocation(origin, destination)) {
+      nextErrors.destination = "Origin and destination must be different locations";
     }
 
-    if (nextErrors.origin || nextErrors.destination || weightError) {
+    if (liveDepError) {
+      nextErrors.departure = liveDepError;
+    }
+
+    if (
+      nextErrors.origin ||
+      nextErrors.destination ||
+      nextErrors.departure ||
+      weightError
+    ) {
       setSubmittedErrors(nextErrors);
       if (nextErrors.origin) {
         document.getElementById("origin-input")?.focus();
       } else if (nextErrors.destination) {
         document.getElementById("destination-input")?.focus();
+      } else if (nextErrors.departure) {
+        document.getElementById("departure-input")?.focus();
+      } else if (weightError) {
+        document.getElementById("payload-input")?.focus();
       }
       return;
     }
@@ -133,13 +222,9 @@ export function ControlBar({
     onSubmit();
   };
 
-  const displayWeightValue = weightFocused
-    ? weightDigits
-    : weightError
-      ? weightDigits
-      : new Intl.NumberFormat("en-US").format(loadWeightLbs);
-
-  const activeWeightForRule = Number.isFinite(numericWeight) ? numericWeight : loadWeightLbs;
+  const activeWeightForRule = weightValidation.valid
+    ? weightValidation.value
+    : loadWeightLbs;
 
   return (
     <form
@@ -186,7 +271,7 @@ export function ControlBar({
             onChange={(next) => {
               onDestinationChange(next);
               if (
-                isVerifiedLocation(next) ||
+                (isVerifiedLocation(next) && !areSameLocation(origin, next)) ||
                 (next.name.trim() && submittedErrors.destination === "Enter a destination")
               ) {
                 setSubmittedErrors((prev) => ({ ...prev, destination: undefined }));
@@ -207,23 +292,37 @@ export function ControlBar({
             <input
               id="departure-input"
               type="datetime-local"
+              aria-invalid={Boolean(departureError)}
+              aria-describedby={departureError ? "departure-input-error" : undefined}
               value={toEtLocalInputValue(departureUtc)}
               onChange={(e) => {
                 if (e.target.value) {
-                  onDepartureChange(etLocalInputToUtcIso(e.target.value));
+                  const iso = etLocalInputToUtcIso(e.target.value);
+                  onDepartureChange(iso);
+                  if (effectiveMode !== "live" || !validateLiveDepartureWindow(iso)) {
+                    setSubmittedErrors((prev) => ({ ...prev, departure: undefined }));
+                  }
                 }
               }}
               onBlur={() => setEditingDate(false)}
               autoFocus
-              className="h-9 w-full rounded-lg border border-[#1D5FD1] bg-white px-2.5 text-[12.5px] font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1D5FD1]/20"
+              className={`h-9 w-full rounded-lg border bg-white px-2.5 text-[12.5px] font-medium text-slate-900 focus:outline-none focus:ring-2 ${
+                departureError
+                  ? "border-red-500 focus:border-red-600 focus:ring-red-200"
+                  : "border-[#1D5FD1] focus:ring-[#1D5FD1]/20"
+              }`}
             />
           ) : (
             <button
               id="departure-input"
               type="button"
+              aria-invalid={Boolean(departureError)}
+              aria-describedby={departureError ? "departure-input-error" : undefined}
               title="Select departure date and time (Eastern Time)"
               onClick={() => setEditingDate(true)}
-              className="route-form-departure flex h-9 w-full items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 text-left text-[13px] font-medium text-slate-900 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+              className={`route-form-departure flex h-9 w-full items-center gap-2 rounded-lg border bg-white px-2.5 text-left text-[13px] font-medium text-slate-900 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] ${
+                departureError ? "border-red-500" : "border-slate-300"
+              }`}
             >
               <Calendar className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
               <span className="truncate tabular-nums" title={`${formatEtMonthDayTime(departureUtc, true)} ET`}>
@@ -260,8 +359,8 @@ export function ControlBar({
                   : undefined}
               aria-invalid={Boolean(weightError)}
               aria-describedby={weightError ? "payload-error" : undefined}
-              value={displayWeightValue}
-              onFocus={() => setWeightFocused(true)}
+              value={weightText}
+              onFocus={handleWeightFocus}
               onChange={(e) => handleWeightChange(e.target.value)}
               onBlur={handleWeightBlur}
               className={`h-9 w-full rounded-lg border bg-white pl-8 pr-7 text-[13px] font-medium text-slate-900 tabular-nums focus:outline-none focus:ring-2 ${
@@ -315,25 +414,46 @@ export function ControlBar({
           </div>
         </div>
 
-        {/* Calculate Routes button (never silently disabled on missing inputs) */}
-        <button
-          type="submit"
-          disabled={loading}
-          className="route-form-submit inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#1D5FD1] px-4 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#174EB0] disabled:cursor-wait disabled:bg-slate-600 disabled:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-1"
-        >
-          <RouteIcon className="h-4 w-4" aria-hidden="true" />
-          <span>{loading ? "Calculating..." : "Calculate Routes"}</span>
-        </button>
+        {/* Calculate Routes & Cancel buttons */}
+        <div className="route-form-submit flex shrink-0 items-center gap-1.5">
+          <button
+            type="submit"
+            disabled={loading}
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#1D5FD1] px-4 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-[#174EB0] disabled:cursor-wait disabled:bg-slate-600 disabled:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1] focus-visible:ring-offset-1"
+          >
+            <RouteIcon className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {loading
+                ? elapsedSec >= 3
+                  ? `Calculating... (${elapsedSec}s)`
+                  : "Calculating..."
+                : "Calculate Routes"}
+            </span>
+          </button>
+          {loading && onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Cancel calculation"
+              title="Cancel active calculation"
+              className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5FD1]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Cancel</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Inline validation error strip so the input row alignment never shifts */}
-      {(originError || destError || weightError) && (
+      {(originError || destError || departureError || weightError) && (
         <div
           role="alert"
           className="dashboard-shell flex flex-wrap items-center gap-4 pb-2 text-xs font-semibold text-red-700"
         >
           {originError && <span id="origin-input-error">{originError}</span>}
           {destError && <span id="destination-input-error">{destError}</span>}
+          {departureError && <span id="departure-input-error">{departureError}</span>}
           {weightError && <span id="payload-error">{weightError}</span>}
         </div>
       )}

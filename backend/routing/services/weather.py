@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,6 +11,8 @@ from django.core.cache import cache
 
 from routing.domain.risk import RiskLevel, evaluate_checkpoint_risk
 from routing.domain.validators import validate_finite_float
+
+logger = logging.getLogger(__name__)
 
 COMPASS_DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 MAX_MATCH_GAP_SECONDS = 5400  # 90 minutes beyond forecast horizon -> Unknown
@@ -161,8 +164,26 @@ def fetch_batched_weather(
                 entries = payload if isinstance(payload, list) else [payload]
                 for entry in entries:
                     unique_series.append(_normalize_open_meteo_entry(entry))
+    except httpx.TimeoutException as exc:
+        logger.warning("Weather provider timed out: %s", type(exc).__name__)
+        raise WeatherError(
+            "Weather forecast service timed out. Retry shortly or switch to Demo data."
+        ) from exc
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        logger.warning("Weather provider returned HTTP %s", code)
+        if code == 400:
+            raise WeatherError(
+                "Weather forecast data is unavailable for the selected departure window. Choose a closer date or switch to Demo data."
+            ) from exc
+        raise WeatherError(
+            f"Weather forecast service is temporarily unavailable (HTTP {code})."
+        ) from exc
     except httpx.HTTPError as exc:
-        raise WeatherError(f"Weather forecast service failed: {exc}") from exc
+        logger.warning("Weather provider request failed: %s", type(exc).__name__)
+        raise WeatherError(
+            "Weather forecast service could not be reached. Retry or switch to Demo data."
+        ) from exc
 
     if len(unique_series) != len(unique_points):
         raise WeatherError("Unexpected Open-Meteo coordinate count mismatch.")
@@ -192,7 +213,7 @@ def match_weather_at_eta(series: dict[str, Any], eta_utc: datetime) -> dict[str,
             "wind_dir": "—",
             "rain_in_hr": None,
             "snow_in_hr": None,
-            "temp_f": best.get("temp_f"),
+            "temp_f": None,
         }
     return best
 

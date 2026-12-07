@@ -121,7 +121,26 @@ def test_deduplicates_identical_coordinates_and_flags_missing_horizon() -> None:
     assert len(route.calls) == 1
     assert "," not in route.calls[0].request.url.params["latitude"]
 
-    # Query 5 hours outside horizon -> marked missing (Unknown, not Low)
+    # Query 5 hours outside horizon -> marked missing (Unknown, not Low, and no stale temp leak)
     wx_far = match_weather_at_eta(series[0], datetime(2026, 12, 8, 16, 0, tzinfo=UTC))
     assert wx_far["missing"] is True
     assert wx_far["wind_mph"] is None
+    assert wx_far["temp_f"] is None
+
+
+@respx.mock
+def test_open_meteo_400_returns_concise_error_without_query_url() -> None:
+    from routing.services.weather import WeatherError
+
+    dep = datetime(2026, 1, 8, 11, 0, tzinfo=UTC)
+    respx.get("https://api.open-meteo.com/v1/forecast").mock(
+        return_value=httpx.Response(400, json={"error": True, "reason": "out of bounds"})
+    )
+
+    with pytest.raises(WeatherError) as exc_info:
+        fetch_batched_weather([[-74.74, 40.22], [-75.16, 39.95]], dep)
+
+    msg = str(exc_info.value)
+    assert "api.open-meteo.com" not in msg
+    assert "latitude=" not in msg
+    assert "departure window" in msg.lower()

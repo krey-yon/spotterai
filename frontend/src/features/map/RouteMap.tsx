@@ -73,6 +73,7 @@ interface RouteMapProps {
   onHourChange: (hour: number) => void;
   onSelectRoute: (routeId: RouteId) => void;
   onSelectCheckpoint: (checkpoint: Checkpoint) => void;
+  onCloseCheckpoint?: () => void;
 }
 
 function buildHeatmapGeoJson(frame?: HeatmapFrame) {
@@ -150,7 +151,7 @@ function createPopupHtml(cp: {
   load_override_applied?: boolean;
   reasons?: string[];
 }) {
-  const snowText = cp.snow_in_hr !== null ? `${cp.snow_in_hr.toFixed(1)} in/hr` : "Unknown";
+  const snowText = cp.snow_in_hr !== null ? `${cp.snow_in_hr.toFixed(2)} in/hr` : "Unknown";
   const rainText = cp.rain_in_hr !== null ? `${cp.rain_in_hr.toFixed(2)} in/hr` : "Unknown";
   const windText =
     cp.wind_mph !== null ? `${cp.wind_dir} ${Math.round(cp.wind_mph)} mph` : "Unknown";
@@ -162,7 +163,7 @@ function createPopupHtml(cp: {
       : "";
 
   return `
-    <div style="min-width:235px;max-width:300px;font-size:12px;line-height:1.4;color:#0f172a;">
+    <div role="dialog" aria-label="Checkpoint details: ${cp.label}" style="min-width:235px;max-width:300px;font-size:12px;line-height:1.4;color:#0f172a;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-right:22px;">
         <strong style="font-size:12.5px;">${cp.label}</strong>
         <span style="background:${cp.risk_color};color:#fff;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap;">${cp.risk_label}</span>
@@ -193,10 +194,12 @@ export function RouteMap({
   onHourChange,
   onSelectRoute,
   onSelectCheckpoint,
+  onCloseCheckpoint,
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
+  const suppressPopupCloseRef = useRef(false);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [legendOpen, setLegendOpen] = useState(() => window.innerWidth > 480);
@@ -211,8 +214,8 @@ export function RouteMap({
   const activeFrame = heatmapFrames[hourOffset] ?? heatmapFrames[0];
   const showNoTravel = routes.some((route) => route.summary.has_no_travel);
 
-  const callbacksRef = useRef({ onSelectRoute, onSelectCheckpoint });
-  callbacksRef.current = { onSelectRoute, onSelectCheckpoint };
+  const callbacksRef = useRef({ onSelectRoute, onSelectCheckpoint, onCloseCheckpoint });
+  callbacksRef.current = { onSelectRoute, onSelectCheckpoint, onCloseCheckpoint };
 
   const routesRef = useRef(routes);
   routesRef.current = routes;
@@ -459,8 +462,10 @@ export function RouteMap({
             parsedReasons = [];
           }
 
+          suppressPopupCloseRef.current = true;
           popupRef.current?.remove();
-          popupRef.current = new maplibregl.Popup({ offset: 12 })
+          suppressPopupCloseRef.current = false;
+          const nextPopup = new maplibregl.Popup({ offset: 12 })
             .setLngLat(coords)
             .setHTML(
               createPopupHtml({
@@ -485,8 +490,14 @@ export function RouteMap({
                 load_override_applied: Boolean(props.load_override_applied),
                 reasons: parsedReasons,
               }),
-            )
-            .addTo(map);
+            );
+          nextPopup.on("close", () => {
+            if (!suppressPopupCloseRef.current) {
+              callbacksRef.current.onCloseCheckpoint?.();
+            }
+          });
+          nextPopup.addTo(map);
+          popupRef.current = nextPopup;
         });
 
         map.on("mouseenter", "checkpoints-circle", () => {
@@ -545,7 +556,8 @@ export function RouteMap({
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
 
-      const badgeFractions = [0.54, 0.44, 0.5];
+      const candidateFracs = [0.5, 0.36, 0.64, 0.24, 0.76];
+      const placedPixels: Array<{ x: number; y: number }> = [];
       let selectedLayerIndex = -1;
 
       for (let i = 0; i < 3; i++) {
@@ -571,11 +583,31 @@ export function RouteMap({
 
         const coords = route.geometry.coordinates;
         if (coords.length > 0) {
-          const frac = badgeFractions[i % badgeFractions.length];
-          const midCoord =
-            coords[Math.min(coords.length - 1, Math.floor(coords.length * frac))];
+          let bestCoord = coords[Math.floor(coords.length * 0.5)];
+          let bestPix = map.project(bestCoord);
+          let bestDist = -1;
+          for (const frac of candidateFracs) {
+            const pt = coords[Math.min(coords.length - 1, Math.floor(coords.length * frac))];
+            const px = map.project(pt);
+            const minDist =
+              placedPixels.length === 0
+                ? 9999
+                : Math.min(...placedPixels.map((p) => Math.hypot(px.x - p.x, px.y - p.y)));
+            if (minDist > bestDist) {
+              bestDist = minDist;
+              bestCoord = pt;
+              bestPix = px;
+            }
+          }
+          let offset: [number, number] = [0, 0];
+          if (bestDist < 42 && placedPixels.length > 0) {
+            offset = i % 2 === 1 ? [-24, -16] : [24, 16];
+          }
+          placedPixels.push({ x: bestPix.x + offset[0], y: bestPix.y + offset[1] });
+
           const badgeEl = document.createElement("button");
           badgeEl.type = "button";
+          badgeEl.ariaLabel = `Select ${route.code} ${route.role_title}`;
           badgeEl.textContent = route.code;
           badgeEl.style.cssText = `
             background:${route.badge_color};
@@ -585,6 +617,7 @@ export function RouteMap({
             padding:2px 8px;
             border-radius:6px;
             border:2px solid #ffffff;
+            z-index:${isSelected ? 5 : 3 - i};
             box-shadow:${
               isSelected
                 ? "0 0 0 4px rgba(29,95,209,0.22), 0 3px 10px rgba(15,23,42,0.32)"
@@ -594,8 +627,8 @@ export function RouteMap({
             transform:${isSelected ? "scale(1.06)" : "scale(0.96)"};
           `;
           badgeEl.onclick = () => callbacksRef.current.onSelectRoute(route.id);
-          const marker = new maplibregl.Marker({ element: badgeEl })
-            .setLngLat(midCoord)
+          const marker = new maplibregl.Marker({ element: badgeEl, offset })
+            .setLngLat(bestCoord)
             .addTo(map);
           markersRef.current.push(marker);
         }
@@ -774,28 +807,67 @@ export function RouteMap({
     }
   }, [routes, mapReady, webglFallback]);
 
-  // Open popup when user clicks a checkpoint row
+  // Open/close MapLibre popup & support Escape dismissal when checkpoint selection changes
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady || webglFallback || !selectedCheckpoint) return;
-
-    try {
-      popupRef.current?.remove();
-      popupRef.current = new maplibregl.Popup({ offset: 12 })
-        .setLngLat([selectedCheckpoint.lng, selectedCheckpoint.lat])
-        .setHTML(createPopupHtml(selectedCheckpoint))
-        .addTo(map);
-      map.easeTo({
-        center: [selectedCheckpoint.lng, selectedCheckpoint.lat],
-        duration: 350,
-      });
-    } catch {
-      // Ignore transient map teardown state
+    if (!selectedCheckpoint) {
+      if (popupRef.current) {
+        suppressPopupCloseRef.current = true;
+        popupRef.current.remove();
+        suppressPopupCloseRef.current = false;
+        popupRef.current = null;
+      }
+      return;
     }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (popupRef.current) {
+          suppressPopupCloseRef.current = true;
+          popupRef.current.remove();
+          suppressPopupCloseRef.current = false;
+          popupRef.current = null;
+        }
+        callbacksRef.current.onCloseCheckpoint?.();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+
+    const map = mapRef.current;
+    if (map && mapReady && !webglFallback) {
+      try {
+        suppressPopupCloseRef.current = true;
+        popupRef.current?.remove();
+        suppressPopupCloseRef.current = false;
+        const nextPopup = new maplibregl.Popup({ offset: 12 })
+          .setLngLat([selectedCheckpoint.lng, selectedCheckpoint.lat])
+          .setHTML(createPopupHtml(selectedCheckpoint));
+        nextPopup.on("close", () => {
+          if (!suppressPopupCloseRef.current) {
+            callbacksRef.current.onCloseCheckpoint?.();
+          }
+        });
+        nextPopup.addTo(map);
+        popupRef.current = nextPopup;
+        map.easeTo({
+          center: [selectedCheckpoint.lng, selectedCheckpoint.lat],
+          duration: 350,
+        });
+      } catch {
+        // Ignore transient map teardown state
+      }
+    }
+
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, [selectedCheckpoint, mapReady, webglFallback]);
 
   return (
     <div className="dashboard-panel corridor-map relative overflow-hidden bg-[#DCEAF7]">
+      <div role="status" aria-live="polite" className="sr-only">
+        {selectedCheckpoint
+          ? `Inspecting checkpoint ${selectedCheckpoint.index}: ${selectedCheckpoint.label}, ${selectedCheckpoint.risk_label} risk`
+          : ""}
+      </div>
       <div className="absolute inset-0">
         {webglFallback ? (
           <FallbackCorridorMap
@@ -808,6 +880,7 @@ export function RouteMap({
             reasonMessage={fallbackReason}
             onSelectRoute={onSelectRoute}
             onSelectCheckpoint={onSelectCheckpoint}
+            onCloseCheckpoint={onCloseCheckpoint}
           />
         ) : (
           <div ref={containerRef} className="h-full w-full" />

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, routeAnalysisQueryKey, routeAnalysisQueryOptions } from "../api";
 import type {
@@ -10,8 +10,22 @@ import type {
 export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
   const queryClient = useQueryClient();
   const [activePayload, setActivePayload] = useState<AnalyzeRoutesPayload>(initialPayload);
+  const lastSettledPayloadRef = useRef<AnalyzeRoutesPayload | null>(null);
 
   const query = useQuery(routeAnalysisQueryOptions(activePayload));
+
+  useEffect(() => {
+    if (query.data) {
+      lastSettledPayloadRef.current = {
+        origin: query.data.origin,
+        destination: query.data.destination,
+        departure_time: query.data.departure_utc,
+        load_weight_lbs: query.data.load_weight_lbs,
+        interval_miles: query.data.interval_miles,
+        mode: query.data.mode,
+      };
+    }
+  }, [query.data]);
 
   const error: AnalysisError | null = useMemo(() => {
     if (!query.error) return null;
@@ -62,6 +76,14 @@ export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
     [activePayload, queryClient],
   );
 
+  const cancelAnalysis = useCallback(() => {
+    const key = routeAnalysisQueryKey(activePayload);
+    void queryClient.cancelQueries({ queryKey: key });
+    if (lastSettledPayloadRef.current) {
+      setActivePayload(lastSettledPayloadRef.current);
+    }
+  }, [activePayload, queryClient]);
+
   const prefetchAnalysis = useCallback(
     (payload: AnalyzeRoutesPayload) => {
       void queryClient.prefetchQuery(routeAnalysisQueryOptions(payload));
@@ -78,6 +100,7 @@ export function useRouteAnalysis(initialPayload: AnalyzeRoutesPayload) {
     error,
     fetchedAtUtc: query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : null,
     runAnalysis,
+    cancelAnalysis,
     prefetchAnalysis,
   };
 }

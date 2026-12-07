@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import logging
+import re
 from typing import Any
 
 import httpx
@@ -15,10 +17,38 @@ from routing.domain.geometry import (
 from routing.domain.validators import validate_finite_float, validate_route_coordinates
 
 METERS_TO_MILES = 0.000621371192
+logger = logging.getLogger(__name__)
+_UNSUITABLE_TRUCK_ROAD_RE = re.compile(
+    r"\b(?:blm|forest\s*(?:rd|road|svc|service)|unpaved|dirt|trail|4wd|ohv)\b",
+    re.IGNORECASE,
+)
 
 
 class DirectionsError(Exception):
     pass
+
+
+def _inspect_truck_warning(
+    raw: dict[str, Any],
+    dist_miles: float,
+    duration_sec: float,
+) -> str | None:
+    for leg in raw.get("legs", []):
+        for step in leg.get("steps", []):
+            road = f"{step.get('ref') or ''} {step.get('name') or ''}".strip()
+            if road and _UNSUITABLE_TRUCK_ROAD_RE.search(road):
+                return (
+                    "Contains rural, forest, or BLM road segments — verify commercial "
+                    "truck access and weight limits."
+                )
+    if dist_miles >= 100.0 and duration_sec > 0.0:
+        avg_mph = dist_miles / (duration_sec / 3600.0)
+        if avg_mph < 32.0:
+            return (
+                "Low average corridor speed suggests secondary/rural roads — verify "
+                "commercial truck restrictions."
+            )
+    return None
 
 
 def _extract_osrm_steps(route: dict[str, Any]) -> tuple[list[tuple[float, str]], list[tuple[float, float]]]:
@@ -103,6 +133,7 @@ def _fetch_osrm_single(
                 "duration_seconds": round(duration_sec),
                 "step_markers": markers,
                 "step_timings": timings,
+                "truck_warning": _inspect_truck_warning(raw, dist_miles, duration_sec),
             }
         )
     return parsed
@@ -175,6 +206,7 @@ def _fetch_mapbox_routes(client: httpx.Client, origin: list[float], dest: list[f
                 "duration_seconds": round(duration_sec),
                 "step_markers": markers,
                 "step_timings": timings,
+                "truck_warning": _inspect_truck_warning(raw, dist_miles, duration_sec),
             }
         )
     return parsed
@@ -210,7 +242,11 @@ def fetch_three_routes(origin: dict[str, Any], dest: dict[str, Any]) -> list[dic
                 routes = _fetch_osrm_single(client, [o_pt, d_pt], alternatives=True)
 
             # Probe perpendicular via-waypoints if provider returned fewer than 3 distinct roads
-            if routes and len(routes) < 3:
+            if routes and len(routes) < 3 and routes[0]["distance_miles"] >= 10.0:
+                primary_miles = routes[0]["distance_miles"]
+                primary_dur = max(60.0, float(routes[0]["duration_seconds"]))
+                max_alt_miles = max(primary_miles * 2.2, primary_miles + 15.0)
+                max_alt_dur = primary_dur * 2.5
                 for via in compute_via_waypoints(o_pt, d_pt):
                     if len(routes) >= 3:
                         break
@@ -219,13 +255,30 @@ def fetch_three_routes(origin: dict[str, Any], dest: dict[str, Any]) -> list[dic
                             client, [o_pt, via, d_pt], alternatives=False
                         )
                         for cand in alt_candidates:
-                            if _is_distinct_route(cand, routes):
+                            if (
+                                cand["distance_miles"] <= max_alt_miles
+                                and cand["duration_seconds"] <= max_alt_dur
+                                and _is_distinct_route(cand, routes)
+                            ):
                                 routes.append(cand)
                                 break
                     except Exception:
                         continue
+    except httpx.TimeoutException as exc:
+        logger.warning("Directions provider timed out: %s", type(exc).__name__)
+        raise DirectionsError(
+            "Routing service timed out. Try again or switch to Demo data."
+        ) from exc
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Directions provider returned HTTP %s", exc.response.status_code)
+        raise DirectionsError(
+            f"Routing provider returned HTTP {exc.response.status_code}. Check stops or switch to Demo data."
+        ) from exc
     except httpx.HTTPError as exc:
-        raise DirectionsError(f"Routing service request failed: {exc}") from exc
+        logger.warning("Directions provider request failed: %s", type(exc).__name__)
+        raise DirectionsError(
+            "Unable to reach routing service. Check connection or switch to Demo data."
+        ) from exc
 
     if not routes:
         raise DirectionsError("No drivable routes returned by routing provider.")

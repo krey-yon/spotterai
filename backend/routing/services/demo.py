@@ -336,6 +336,10 @@ def analyze_demo_routes(
 
     return {
         "mode": "demo",
+        "routing_disclaimer": (
+            "Simulated storm replay — commercial truck restrictions, border delays, "
+            "and live road conditions are not checked."
+        ),
         "origin": origin,
         "destination": destination,
         "departure_utc": dep_utc.isoformat(),

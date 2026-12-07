@@ -5,8 +5,10 @@ import { ApiError, analyzeRoutes, routeAnalysisQueryKey, searchLocations } from 
 import {
   asRouteId,
   classifyLocation,
+  formatEtTimeOnly,
   resolveModeForLocations,
   SPOTTER_PRESET_LANES,
+  validateLiveDepartureWindow,
   type RouteOption,
 } from "../domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -372,7 +374,8 @@ describe("Route Weather UI components", () => {
     const payloadInput = screen.getByLabelText(/Payload/i) as HTMLInputElement;
     fireEvent.focus(payloadInput);
     fireEvent.change(payloadInput, { target: { value: "abc" } });
-    expect(payloadInput.value).toBe("");
+    expect(payloadInput.value).toBe("abc");
+    expect(screen.getByText(/Enter a valid whole number in pounds/i)).toBeInTheDocument();
     fireEvent.change(payloadInput, { target: { value: "999999" } });
     expect(screen.getByText(/Max 200,000 lb/i)).toBeInTheDocument();
   });
@@ -966,6 +969,232 @@ describe("Route Weather UI components", () => {
       expect(rid).toBe("r1");
       expect(SPOTTER_PRESET_LANES.length).toBeGreaterThanOrEqual(4);
       expect(SPOTTER_PRESET_LANES[0].id).toBe("trenton-buffalo-demo");
+    });
+  });
+
+  describe("QA audit regression fixes (QA-01..QA-27)", () => {
+    it("QA-02 & QA-18: rejects negative/decimal/empty payload without silently reverting or stripping", () => {
+      const onSubmit = vi.fn();
+      const onLoadWeightChange = vi.fn();
+      renderWithQueryClient(
+        <ControlBar
+          origin={{ name: "Trenton, NJ", lng: -74.7429, lat: 40.2171 }}
+          destination={{ name: "Buffalo, NY", lng: -78.8784, lat: 42.8864 }}
+          departureUtc="2026-12-08T11:00:00Z"
+          loadWeightLbs={42000}
+          intervalMiles={25}
+          loading={false}
+          onOriginChange={vi.fn()}
+          onDestinationChange={vi.fn()}
+          onSwapLocations={vi.fn()}
+          onDepartureChange={vi.fn()}
+          onLoadWeightChange={onLoadWeightChange}
+          onIntervalChange={vi.fn()}
+          onSubmit={onSubmit}
+        />,
+      );
+
+      const input = screen.getByLabelText(/Payload/i) as HTMLInputElement;
+      fireEvent.focus(input);
+
+      fireEvent.change(input, { target: { value: "-42000" } });
+      expect(input.value).toBe("-42000");
+      expect(screen.getByText(/positive whole number/i)).toBeInTheDocument();
+
+      fireEvent.change(input, { target: { value: "42.5" } });
+      expect(input.value).toBe("42.5");
+      expect(screen.getByText(/no decimals/i)).toBeInTheDocument();
+
+      fireEvent.change(input, { target: { value: "" } });
+      fireEvent.blur(input);
+      expect(input.value).toBe("");
+      expect(screen.getByText(/Enter payload weight/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /Calculate Routes/i }));
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("QA-07 & QA-10: blocks same origin/destination and out-of-window live departure", () => {
+      const onSubmit = vi.fn();
+      renderWithQueryClient(
+        <ControlBar
+          origin={{ name: "Trenton, NJ", lng: -74.7429, lat: 40.2171 }}
+          destination={{ name: "Trenton, NJ", lng: -74.7429, lat: 40.2171 }}
+          departureUtc="2026-01-08T11:00:00Z"
+          loadWeightLbs={42000}
+          intervalMiles={25}
+          mode="live"
+          loading={false}
+          onOriginChange={vi.fn()}
+          onDestinationChange={vi.fn()}
+          onSwapLocations={vi.fn()}
+          onDepartureChange={vi.fn()}
+          onLoadWeightChange={vi.fn()}
+          onIntervalChange={vi.fn()}
+          onSubmit={onSubmit}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Calculate Routes/i }));
+      expect(screen.getByText(/Origin and destination must be different/i)).toBeInTheDocument();
+      expect(screen.getByText(/Live forecasts cover 1 day ago through 14 days ahead/i)).toBeInTheDocument();
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      expect(
+        validateLiveDepartureWindow("2026-01-08T11:00:00Z", new Date("2026-12-07T12:00:00Z")),
+      ).not.toBeNull();
+    });
+
+    it("QA-03, QA-05, QA-08 & QA-19: supports keyboard fallback pins, dialog semantics, Escape close", () => {
+      const onSelectRoute = vi.fn();
+      const onSelectCheckpoint = vi.fn();
+      const onCloseCheckpoint = vi.fn();
+
+      render(
+        <RouteMap
+          routes={MOCK_ROUTES}
+          selectedRouteId={asRouteId("r1")}
+          selectedCheckpoint={MOCK_ROUTES[0].checkpoints[1]}
+          originName="Trenton, NJ"
+          destinationName="Buffalo, NY"
+          heatmapFrames={[]}
+          hourOffset={0}
+          isPlaying={false}
+          onTogglePlay={vi.fn()}
+          onHourChange={vi.fn()}
+          onSelectRoute={onSelectRoute}
+          onSelectCheckpoint={onSelectCheckpoint}
+          onCloseCheckpoint={onCloseCheckpoint}
+        />,
+      );
+
+      // Keyboard-operable SVG checkpoint button
+      const cpBtn = screen.getByRole("button", { name: /R1 checkpoint 2: I-81 \/ MP 194/i });
+      fireEvent.keyDown(cpBtn, { key: "Enter" });
+      expect(onSelectCheckpoint).toHaveBeenCalled();
+
+      // Dialog semantics + Escape dismissal
+      const dialog = screen.getByRole("dialog", { name: /Checkpoint details: I-81 \/ MP 194/i });
+      expect(dialog).toBeInTheDocument();
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(onCloseCheckpoint).toHaveBeenCalledTimes(1);
+    });
+
+    it("QA-15 & QA-20: supports preset menu arrow navigation, Escape, and focus exit closure", () => {
+      render(
+        <div>
+          <TopBar
+            mode="demo"
+            onSelectMode={vi.fn()}
+            onSelectLane={vi.fn()}
+          />
+          <input aria-label="Outside field" />
+        </div>,
+      );
+
+      const trigger = screen.getByRole("button", { name: /Demo replay/i });
+      fireEvent.keyDown(trigger, { key: "ArrowDown" });
+      const menu = screen.getByRole("menu");
+      expect(menu).toBeInTheDocument();
+
+      const items = menu.querySelectorAll("button");
+      expect(items.length).toBeGreaterThanOrEqual(6);
+      items[0].focus();
+      fireEvent.keyDown(menu, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(items[1]);
+
+      // Escape closes menu from anywhere in document and returns focus to trigger
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      // Focus leaving menu closes it
+      fireEvent.click(trigger);
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+      const outside = screen.getByLabelText("Outside field");
+      fireEvent.blur(screen.getByRole("menu").parentElement!, { relatedTarget: outside });
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    });
+
+    it("QA-16, QA-22, QA-23, QA-24 & QA-27: aria-sort, overnight date, unknown coverage, and disclaimer", () => {
+      const partialRoutes: RouteOption[] = [
+        {
+          ...MOCK_ROUTES[0],
+          checkpoints: [
+            MOCK_ROUTES[0].checkpoints[0],
+            {
+              ...MOCK_ROUTES[0].checkpoints[1],
+              index: 2,
+              label: "Key West, FL",
+              eta_utc: "2026-12-11T05:08:00Z", // 00:08 ET next day
+              temp_f: 72,
+              wind_mph: null,
+              rain_in_hr: null,
+              snow_in_hr: null,
+              risk_level: "unknown",
+              risk_label: "Unknown",
+              risk_score: null,
+              reasons: ["Forecast unavailable at ETA"],
+            },
+          ],
+          summary: {
+            ...MOCK_ROUTES[0].summary,
+            severe_miles: 0,
+            high_miles: 0,
+            unknown_miles: 36,
+            coverage: 0.78,
+            is_incomplete: true,
+          },
+          truck_warning: "Contains rural BLM segments — verify commercial truck access.",
+        },
+      ];
+
+      render(
+        <div>
+          <RouteComparisonTable
+            routes={partialRoutes}
+            selectedRouteId={asRouteId("r1")}
+            originName="Seattle, WA"
+            destinationName="Key West, FL"
+            departureUtc="2026-12-09T11:00:00Z"
+            intervalMiles={50}
+            routingDisclaimer="Driving times only — commercial truck restrictions and border delays are not verified."
+            hasFormErrors={true}
+            loading={false}
+            onSelectRoute={vi.fn()}
+          />
+          <CheckpointDetailPanel
+            route={partialRoutes[0]}
+            originName="Seattle, WA"
+            destinationName="Key West, FL"
+            departureUtc="2026-12-09T11:00:00Z"
+            intervalMiles={50}
+            mode="live"
+            hasFormErrors={true}
+            selectedCheckpointIndex={null}
+            onSelectCheckpoint={vi.fn()}
+          />
+        </div>,
+      );
+
+      const arrivalBtn = screen.getByRole("button", { name: /Arrival/i });
+      fireEvent.click(arrivalBtn);
+      expect(arrivalBtn.closest("th")).toHaveAttribute("aria-sort", "ascending");
+      fireEvent.click(arrivalBtn);
+      expect(arrivalBtn.closest("th")).toHaveAttribute("aria-sort", "descending");
+
+      expect(screen.getByText(/36 mi unmeasured/i)).toBeInTheDocument();
+      expect(screen.getByText(/78% covered/i)).toBeInTheDocument();
+      expect(screen.getByText(/Dec 11 · 00:08 ET/i)).toBeInTheDocument();
+      expect(screen.getByText(/Est\. from 50-mi checkpoints/i)).toBeInTheDocument();
+      expect(screen.getByText(/commercial truck restrictions/i)).toBeInTheDocument();
+      expect(screen.getByText(/Showing last valid trip/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Forecast unavailable/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    });
+
+    it("QA-13: aligns ET arrival minute rounding with duration seconds", () => {
+      // 06:00 ET (11:00:00Z) + 1h52m45s (rounds to 1h53m) -> 07:53 ET, not 07:52 ET
+      expect(formatEtTimeOnly("2026-12-08T12:52:45Z")).toBe("07:53");
     });
   });
 });

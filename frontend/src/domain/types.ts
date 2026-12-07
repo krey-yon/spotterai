@@ -93,6 +93,7 @@ export interface Checkpoint {
 
 export interface WorstStretch {
   checkpoint_index: number;
+  peak_label?: string;
   risk_level: RiskSlug;
   risk_label: string;
   risk_color: string;
@@ -172,6 +173,7 @@ export interface RouteOption {
   };
   checkpoints: Checkpoint[];
   summary: RouteSummary;
+  truck_warning?: string | null;
 }
 
 export interface RecommendationBannerData {
@@ -195,6 +197,7 @@ export interface HeatmapFrame {
 export interface AnalyzeRoutesResponse {
   mode: DataMode;
   rules_version?: string;
+  routing_disclaimer?: string;
   routes_requested?: number;
   routes_returned?: number;
   origin: ResolvedLocation;

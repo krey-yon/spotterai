@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import {
   ControlBar,
@@ -41,6 +41,8 @@ export function App() {
   const [selectedCheckpoint, setSelectedCheckpoint] = useState<Checkpoint | null>(
     null,
   );
+  const [hasFormErrors, setHasFormErrors] = useState(false);
+  const lastCheckpointOpenerRef = useRef<HTMLElement | null>(null);
 
   const initialPayload: AnalyzeRoutesPayload = {
     origin: INITIAL_ORIGIN,
@@ -51,8 +53,15 @@ export function App() {
     mode: "demo",
   };
 
-  const { data, loading, isInitialLoading, error, runAnalysis, prefetchAnalysis } =
-    useRouteAnalysis(initialPayload);
+  const {
+    data,
+    loading,
+    isInitialLoading,
+    error,
+    runAnalysis,
+    cancelAnalysis,
+    prefetchAnalysis,
+  } = useRouteAnalysis(initialPayload);
   const { hourOffset, isPlaying, togglePlay, selectHour } = useForecastPlayer(6, 48);
 
   useEffect(() => {
@@ -63,6 +72,29 @@ export function App() {
     });
     setSelectedCheckpoint(null);
   }, [data]);
+
+  useEffect(() => {
+    if (error) {
+      setSelectedCheckpoint(null);
+    }
+  }, [error]);
+
+  const openCheckpoint = (cp: Checkpoint) => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !active.closest('[role="dialog"]')) {
+      lastCheckpointOpenerRef.current = active;
+    }
+    setSelectedCheckpoint(cp);
+  };
+
+  const handleCloseCheckpoint = () => {
+    setSelectedCheckpoint(null);
+    const opener = lastCheckpointOpenerRef.current;
+    lastCheckpointOpenerRef.current = null;
+    if (opener?.isConnected) {
+      window.requestAnimationFrame(() => opener.focus());
+    }
+  };
 
   const buildPayload = (overrides?: Partial<AnalyzeRoutesPayload>): AnalyzeRoutesPayload => ({
     origin,
@@ -75,6 +107,7 @@ export function App() {
   });
 
   const handleCalculate = (overrides?: Partial<AnalyzeRoutesPayload>) => {
+    setSelectedCheckpoint(null);
     const nextOrigin = (overrides?.origin as LocationValue | undefined) ?? origin;
     const nextDest = (overrides?.destination as LocationValue | undefined) ?? destination;
     const nextMode = resolveModeForLocations(nextOrigin, nextDest, mode, overrides?.mode);
@@ -115,6 +148,7 @@ export function App() {
   };
 
   const handleSwap = () => {
+    setSelectedCheckpoint(null);
     const nextOrig = destination;
     const nextDest = origin;
     setOrigin(nextOrig);
@@ -125,16 +159,31 @@ export function App() {
   };
 
   const handleIntervalChange = (nextInterval: CheckpointInterval) => {
+    setSelectedCheckpoint(null);
     setIntervalMiles(nextInterval);
+    if ((isStale || hasFormErrors) && data) {
+      // Preserve last applied trip parameters so interval change doesn't submit unconfirmed draft edits
+      handleCalculate({
+        origin: data.origin,
+        destination: data.destination,
+        departure_time: data.departure_utc,
+        load_weight_lbs: data.load_weight_lbs,
+        mode: data.mode,
+        interval_miles: nextInterval,
+      });
+      return;
+    }
     handleCalculate({ interval_miles: nextInterval });
   };
 
   const handleToggleMode = (nextMode: DataMode) => {
+    setSelectedCheckpoint(null);
     setMode(nextMode);
     handleCalculate({ mode: nextMode });
   };
 
   const handleSelectLane = (lane: PresetLane) => {
+    setSelectedCheckpoint(null);
     setMode(lane.mode);
     setOrigin(lane.origin);
     setDestination(lane.destination);
@@ -174,7 +223,9 @@ export function App() {
     inspectTargetRoute && inspectTargetRoute.summary.worst_stretch
       ? {
           routeCode: inspectTargetRoute.code,
-          label: inspectTargetRoute.summary.worst_stretch.start_label,
+          label:
+            inspectTargetRoute.summary.worst_stretch.peak_label ??
+            inspectTargetRoute.summary.worst_stretch.start_label,
         }
       : null;
 
@@ -185,7 +236,7 @@ export function App() {
     );
     setSelectedRouteId(inspectTargetRoute.id);
     if (targetCp) {
-      setSelectedCheckpoint(targetCp);
+      openCheckpoint(targetCp);
     }
   };
 
@@ -205,6 +256,7 @@ export function App() {
         departureUtc={departureUtc}
         loadWeightLbs={loadWeightLbs}
         intervalMiles={intervalMiles}
+        mode={mode}
         loading={loading}
         onOriginChange={setOrigin}
         onDestinationChange={setDestination}
@@ -216,6 +268,8 @@ export function App() {
           setLoadWeightLbs(lbs);
         }}
         onIntervalChange={handleIntervalChange}
+        onCancel={cancelAnalysis}
+        onValidationStateChange={setHasFormErrors}
         onPrefetchInterval={handlePrefetchInterval}
         onPrefetchSwap={handlePrefetchSwap}
         onSubmit={() => handleCalculate()}
@@ -274,7 +328,8 @@ export function App() {
                   setSelectedRouteId(routeId);
                   setSelectedCheckpoint(null);
                 }}
-                onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
+                onSelectCheckpoint={openCheckpoint}
+                onCloseCheckpoint={handleCloseCheckpoint}
               />
             </MapErrorBoundary>
             {isInitialLoading && <MapLoadingOverlay />}
@@ -286,10 +341,14 @@ export function App() {
               selectedRouteId={activeRoute?.id ?? ""}
               originName={displayOrigin}
               destinationName={displayDest}
+              departureUtc={data?.departure_utc ?? departureUtc}
+              intervalMiles={data?.interval_miles ?? intervalMiles}
+              routingDisclaimer={data?.routing_disclaimer}
               recommendation={data?.recommendation}
               routesRequested={data?.routes_requested}
               routesReturned={data?.routes_returned}
               isStale={isStale}
+              hasFormErrors={hasFormErrors}
               loading={isInitialLoading || loading}
               inspectLabel={
                 inspectTarget
@@ -297,6 +356,7 @@ export function App() {
                   : null
               }
               onInspectWorst={inspectTarget ? handleInspectWorst : undefined}
+              onCancel={cancelAnalysis}
               onSelectRoute={(routeId) => {
                 setSelectedRouteId(routeId);
                 setSelectedCheckpoint(null);
@@ -311,8 +371,9 @@ export function App() {
               intervalMiles={data?.interval_miles ?? intervalMiles}
               mode={data?.mode ?? mode}
               loading={isInitialLoading}
+              hasFormErrors={hasFormErrors}
               selectedCheckpointIndex={selectedCheckpoint?.index ?? null}
-              onSelectCheckpoint={(cp) => setSelectedCheckpoint(cp)}
+              onSelectCheckpoint={openCheckpoint}
             />
           </div>
         </div>

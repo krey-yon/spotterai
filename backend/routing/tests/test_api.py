@@ -494,3 +494,112 @@ def test_upstream_boundary_validation_rejects_invalid_coords_and_nan(client: API
     assert hour["temp_f"] is None
     assert hour["wind_mph"] is None
     assert hour["rain_in_hr"] is None
+
+
+def test_same_origin_and_destination_rejected_with_400(client: APIClient) -> None:
+    for mode in ("demo", "live"):
+        resp = client.post(
+            "/api/route-analyses/",
+            {
+                "origin": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+                "destination": {"name": "Trenton, NJ", "lng": -74.7429, "lat": 40.2171},
+                "departure_time": "2026-12-08T11:00:00Z",
+                "load_weight_lbs": 42000,
+                "interval_miles": 25,
+                "mode": mode,
+            },
+            format="json",
+        )
+        assert resp.status_code == 400
+        err = resp.json()["error"]
+        assert err["code"] == "VALIDATION_ERROR"
+        assert "different" in err["message"].lower()
+
+
+def test_out_of_window_live_departure_rejected_at_serializer_boundary(client: APIClient) -> None:
+    resp = client.post(
+        "/api/route-analyses/",
+        {
+            "origin": {"name": "Philadelphia, PA", "lng": -75.1652, "lat": 39.9526},
+            "destination": {"name": "Buffalo, NY", "lng": -78.8784, "lat": 42.8864},
+            "departure_time": "2026-01-08T11:00:00Z",
+            "load_weight_lbs": 42000,
+            "interval_miles": 25,
+            "mode": "live",
+        },
+        format="json",
+    )
+    assert resp.status_code == 400
+    err = resp.json()["error"]
+    assert err["code"] == "VALIDATION_ERROR"
+    assert "departure_time" in (err.get("details") or {})
+
+
+@respx.mock
+def test_live_blm_step_triggers_truck_warning_and_response_disclaimer(client: APIClient) -> None:
+    osrm_blm = {
+        "code": "Ok",
+        "routes": [
+            {
+                "distance": 40233.0,
+                "duration": 3600.0,
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [[-113.0, 33.5], [-112.5, 33.4], [-112.0, 33.45]],
+                },
+                "legs": [
+                    {
+                        "steps": [
+                            {"distance": 15000.0, "duration": 1800.0, "ref": "", "name": "BLM Road 9502"}
+                        ]
+                    }
+                ],
+            }
+        ],
+    }
+    respx.get(url__startswith="https://router.project-osrm.org/route/v1/driving/").mock(
+        return_value=httpx.Response(200, json=osrm_blm)
+    )
+    respx.get("https://api.open-meteo.com/v1/forecast").mock(
+        side_effect=lambda req: httpx.Response(
+            200,
+            json=[
+                {
+                    "latitude": float(lat),
+                    "longitude": float(lng),
+                    "hourly_units": {"wind_speed_10m": "mp/h", "rain": "inch", "snowfall": "inch"},
+                    "hourly": {
+                        "time": ["2026-12-08T11:00", "2026-12-08T12:00"],
+                        "wind_speed_10m": [10.0, 12.0],
+                        "wind_direction_10m": [270, 270],
+                        "rain": [0.0, 0.0],
+                        "snowfall": [0.0, 0.0],
+                        "temperature_2m": [68.0, 70.0],
+                    },
+                }
+                for lat, lng in zip(
+                    req.url.params["latitude"].split(","),
+                    req.url.params["longitude"].split(","),
+                    strict=True,
+                )
+            ],
+        )
+    )
+
+    resp = client.post(
+        "/api/route-analyses/",
+        {
+            "origin": {"name": "Los Angeles, CA", "lng": -118.2437, "lat": 34.0522},
+            "destination": {"name": "Phoenix, AZ", "lng": -112.074, "lat": 33.4484},
+            "departure_time": "2026-12-08T11:00:00Z",
+            "load_weight_lbs": 40000,
+            "interval_miles": 25,
+            "mode": "live",
+        },
+        format="json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "commercial truck restrictions" in body["routing_disclaimer"].lower()
+    assert "border" in body["routing_disclaimer"].lower()
+    assert any("blm" in (r.get("truck_warning") or "").lower() for r in body["routes"])

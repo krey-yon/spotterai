@@ -1,8 +1,13 @@
 const ET_TIMEZONE = "America/New_York";
 
+function roundToNearestMinute(date: Date): Date {
+  return new Date(Math.round(date.getTime() / 60_000) * 60_000);
+}
+
 export function formatEtMonthDayTime(isoUtc: string, includeWeekday = false): string {
-  const date = new Date(isoUtc);
-  if (Number.isNaN(date.getTime())) return isoUtc;
+  const parsed = new Date(isoUtc);
+  if (Number.isNaN(parsed.getTime())) return isoUtc;
+  const date = roundToNearestMinute(parsed);
   const datePart = new Intl.DateTimeFormat("en-US", {
     timeZone: ET_TIMEZONE,
     weekday: includeWeekday ? "short" : undefined,
@@ -19,8 +24,9 @@ export function formatEtMonthDayTime(isoUtc: string, includeWeekday = false): st
 }
 
 export function formatEtTimeOnly(isoUtc: string): string {
-  const date = new Date(isoUtc);
-  if (Number.isNaN(date.getTime())) return isoUtc;
+  const parsed = new Date(isoUtc);
+  if (Number.isNaN(parsed.getTime())) return isoUtc;
+  const date = roundToNearestMinute(parsed);
   return new Intl.DateTimeFormat("en-US", {
     timeZone: ET_TIMEZONE,
     hour: "2-digit",
@@ -71,8 +77,8 @@ export function formatNumberWithCommas(val: number): string {
 export function formatSnowOrDash(snowInHr: number | null, isEndpoint: boolean): string {
   if (snowInHr === null || snowInHr === undefined) return "?";
   if (isEndpoint && snowInHr < 0.05) return "—";
-  if (snowInHr < 0.05) return "0.0";
-  return snowInHr.toFixed(1);
+  if (snowInHr < 0.05) return "0.00";
+  return snowInHr.toFixed(2);
 }
 
 export function formatRainOrDash(rainInHr: number | null, isEndpoint: boolean): string {
