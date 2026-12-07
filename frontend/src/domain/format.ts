@@ -1,3 +1,5 @@
+import type { RecommendationBannerData, RouteOption } from "./types";
+
 const ET_TIMEZONE = "America/New_York";
 
 function roundToNearestMinute(date: Date): Date {
@@ -161,4 +163,78 @@ export function etLocalInputToUtcIso(localStr: string): string {
     guessMs += diffMs;
   }
   return new Date(guessMs).toISOString();
+}
+
+export function formatDispatchBrief({
+  originName,
+  destinationName,
+  loadWeightLbs,
+  recommendation,
+  routes,
+  shareUrl,
+}: {
+  originName: string;
+  destinationName: string;
+  loadWeightLbs?: number;
+  recommendation?: RecommendationBannerData | null;
+  routes: RouteOption[];
+  shareUrl?: string;
+}): string {
+  const recommendedRoute =
+    routes.find((r) => r.code === recommendation?.recommended_code) ??
+    routes.find((r) => r.is_recommended) ??
+    routes[0] ??
+    null;
+  const fastestRoute = routes.find((r) => r.is_fastest) ?? null;
+
+  const isDanger = recommendation?.severity_status === "danger";
+  const verdict =
+    recommendation?.dispatch_verdict ??
+    (isDanger
+      ? recommendation?.recommended_code
+        ? "Hold / Delay"
+        : "Don't roll yet"
+      : "Go now");
+
+  const routeTag = recommendedRoute
+    ? `${recommendedRoute.code}${recommendedRoute.corridor_highways ? ` via ${recommendedRoute.corridor_highways}` : ""}`
+    : "No safe corridor";
+
+  const weightTag =
+    loadWeightLbs !== undefined && Number.isFinite(loadWeightLbs)
+      ? ` (${formatNumberWithCommas(loadWeightLbs)} lb)`
+      : "";
+
+  const lines: string[] = [
+    `${verdict.toUpperCase()}: ${originName} -> ${destinationName}${weightTag} | ${routeTag}`,
+  ];
+
+  if (recommendation?.headline) {
+    lines.push(`Plan: ${recommendation.headline}`);
+  } else if (recommendedRoute) {
+    lines.push(
+      `Plan: ${formatDuration(recommendedRoute.duration_seconds)} (${Math.round(recommendedRoute.distance_miles)} mi)`,
+    );
+  }
+
+  const worstRoute =
+    (fastestRoute && !fastestRoute.is_recommended && fastestRoute.summary.worst_stretch
+      ? fastestRoute
+      : null) ??
+    routes.find((r) => r.summary.worst_stretch) ??
+    null;
+
+  if (worstRoute?.summary.worst_stretch) {
+    const ws = worstRoute.summary.worst_stretch;
+    const peak = ws.peak_label ?? ws.start_label;
+    lines.push(
+      `Watch: ${worstRoute.code} ${peak} (${ws.risk_label}: ${ws.reasons.join(", ")})`,
+    );
+  }
+
+  if (shareUrl) {
+    lines.push(`Link: ${shareUrl}`);
+  }
+
+  return lines.join("\n");
 }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -320,3 +321,62 @@ def compute_via_waypoints(origin: list[float], dest: list[float]) -> list[list[f
         [round(mid_lng + perp_lng * offset, 5), round(mid_lat + perp_lat * offset, 5)],
         [round(mid_lng - perp_lng * offset, 5), round(mid_lat - perp_lat * offset, 5)],
     ]
+
+
+_HIGHWAY_TOKEN_RE = re.compile(
+    r"\b(?:I-\d+[A-Z]?|US-\d+[A-Z]?|PA-\d+|NY-\d+|NJ-\d+|CA-\d+|TX-\d+|OH-\d+|IL-\d+|"
+    r"ON-\d+|QC-\d+|AB-\d+|BC-\d+|QEW|Hwy\s*\d+)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_highway_token(raw: str) -> str:
+    compact = re.sub(r"\s+", " ", raw.strip()).upper()
+    if compact.startswith("HWY "):
+        return "Hwy " + compact[4:]
+    if compact == "HWY":
+        return "Hwy"
+    return compact
+
+
+def _is_major_highway(token: str) -> bool:
+    return token.startswith(("I-", "US-", "QEW")) or (
+        token.startswith(("ON-", "QC-", "AB-", "BC-"))
+        and len(token) >= 6
+        and token[3] == "4"
+    )
+
+
+def extract_corridor_highways(
+    step_markers: list[tuple[float, str]] | None,
+    checkpoints: list[dict[str, Any]] | None = None,
+    max_highways: int = 3,
+) -> str:
+    """Return a concise slash-separated highway summary (e.g. 'I-78 / I-80 / I-81')."""
+    sources: list[str] = []
+    if step_markers:
+        sources.extend(str(label) for _, label in step_markers if label)
+    if not sources and checkpoints:
+        sources.extend(str(cp.get("label") or "") for cp in checkpoints)
+
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for text in sources:
+        for match in _HIGHWAY_TOKEN_RE.findall(text):
+            token = _normalize_highway_token(match)
+            if token not in seen:
+                seen.add(token)
+                ordered.append(token)
+
+    if not ordered:
+        return ""
+
+    if len(ordered) > max_highways:
+        majors = [tok for tok in ordered if _is_major_highway(tok)]
+        minors = [tok for tok in ordered if not _is_major_highway(tok)]
+        selected = (majors + minors)[:max_highways]
+        # Preserve original travel order among selected highways
+        selected_set = set(selected)
+        ordered = [tok for tok in ordered if tok in selected_set]
+
+    return " / ".join(ordered[:max_highways])

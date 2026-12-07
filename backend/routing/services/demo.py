@@ -7,6 +7,7 @@ from typing import Any
 from routing.domain.geometry import (
     build_corridor_grid,
     build_route_segments,
+    extract_corridor_highways,
     haversine_miles,
     sample_route_checkpoints,
 )
@@ -319,18 +320,20 @@ def analyze_demo_routes(
             ):
                 summary[key] = dense_summary[key]
         segments_geojson = build_route_segments(coords, checkpoints)
+        corridor_highways = extract_corridor_highways(markers, checkpoints)
 
-        analyzed_routes.append(
-            {
-                "id": corridor["id"],
-                "distance_miles": dist_miles,
-                "duration_seconds": dur_seconds,
-                "geometry": {"type": "LineString", "coordinates": coords},
-                "segments_geojson": segments_geojson,
-                "checkpoints": checkpoints,
-                "summary": summary,
-            }
-        )
+        route_entry: dict[str, Any] = {
+            "id": corridor["id"],
+            "distance_miles": dist_miles,
+            "duration_seconds": dur_seconds,
+            "geometry": {"type": "LineString", "coordinates": coords},
+            "segments_geojson": segments_geojson,
+            "checkpoints": checkpoints,
+            "summary": summary,
+        }
+        if corridor_highways:
+            route_entry["corridor_highways"] = corridor_highways
+        analyzed_routes.append(route_entry)
 
     ranked_routes, recommendation = rank_routes(analyzed_routes)
 

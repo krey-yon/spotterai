@@ -156,6 +156,7 @@ export interface RouteOption {
   badge_color: string;
   distance_miles: number;
   duration_seconds: number;
+  route_id?: string;
   geometry: {
     type: "LineString";
     coordinates: [number, number][];
@@ -173,6 +174,7 @@ export interface RouteOption {
   };
   checkpoints: Checkpoint[];
   summary: RouteSummary;
+  corridor_highways?: string;
   truck_warning?: string | null;
 }
 
@@ -180,6 +182,7 @@ export interface RecommendationBannerData {
   recommended_code: string | null;
   fastest_code?: string | null;
   severity_status: "recommended" | "optimal" | "danger" | "unknown";
+  dispatch_verdict?: string;
   headline: string;
   subheadline: string;
   delta_minutes?: number;

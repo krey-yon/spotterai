@@ -328,6 +328,7 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
             "recommended_code": None,
             "fastest_code": None,
             "severity_status": "unknown",
+            "dispatch_verdict": "No routes",
             "headline": "No routes available",
             "subheadline": "Adjust origin or destination and calculate again.",
         }
@@ -358,6 +359,8 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
 
     has_eligible = len(eligible) > 0
     lead_dur_sec = float(ranked[0]["summary"]["duration_seconds"])
+    lead_severe = float(ranked[0]["summary"].get("severe_miles", 0.0))
+    lead_high = float(ranked[0]["summary"].get("high_miles", 0.0))
     fast_miles_ref = float(fastest["distance_miles"])
 
     for idx, route in enumerate(ranked):
@@ -379,11 +382,16 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
 
         if has_eligible and idx == 0:
             route["role_title"] = "Recommended"
-            route["role_subtitle"] = (
-                f"{total_mi} mi · Fastest & lowest risk"
-                if route["id"] == fastest_id
-                else f"{total_mi} mi · Best safety tradeoff{detour_suffix}"
-            )
+            if lead_severe > 0:
+                route["role_subtitle"] = (
+                    f"{total_mi} mi · Lowest exposure (~{lead_severe:.0f} severe mi){detour_suffix}"
+                )
+            else:
+                route["role_subtitle"] = (
+                    f"{total_mi} mi · Fastest & lowest risk"
+                    if route["id"] == fastest_id
+                    else f"{total_mi} mi · Best safety tradeoff{detour_suffix}"
+                )
             route["badge_color"] = "#1D5FD1"
         elif not has_eligible and idx == 0:
             route["role_title"] = "Lowest Exposure"
@@ -441,6 +449,7 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
     if not has_eligible:
         severity_status = "danger"
         if all(r["summary"].get("has_no_travel", False) for r in ranked):
+            dispatch_verdict = "Don't roll yet"
             headline = (
                 f"No eligible recommendation — all corridors hit No-Travel rule "
                 f"(~{lead_summary['no_travel_miles']:.0f} est. mi on {lead['code']})"
@@ -450,6 +459,7 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
                 "Delay departure or adjust payload before dispatching."
             )
         else:
+            dispatch_verdict = "Verify forecast"
             headline = "No confident recommendation — incomplete weather coverage"
             subheadline = (
                 f"{lead['code']} has ~{lead_summary.get('unknown_miles', 0.0):.0f} unmeasured weather miles "
@@ -459,21 +469,38 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
             "recommended_code": None,
             "fastest_code": fastest["code"],
             "severity_status": severity_status,
+            "dispatch_verdict": dispatch_verdict,
             "headline": headline,
             "subheadline": subheadline,
             "delta_minutes": delta_min,
         }
         return ranked, recommendation
 
-    if lead["id"] == fastest_id:
+    if lead_severe > 0:
+        severity_status = "danger"
+        dispatch_verdict = "Hold / Delay"
+        headline = (
+            f"All routes hit severe weather (~{lead_severe:.0f} est. mi on {lead['code']}) "
+            "— consider delaying"
+        )
+        subheadline = (
+            f"Lowest exposure is {lead['code']} ({lead_dur_str}), "
+            "but severe weather remains on every corridor."
+        )
+    elif lead["id"] == fastest_id:
         severity_status = "optimal"
-        headline = f"Fastest route is also safest ({lead_dur_str})"
+        dispatch_verdict = "Go now" if lead_high == 0 else "Go · Caution"
+        if lead_high > 0:
+            headline = f"Fastest route has lowest risk ({lead_dur_str} · ~{lead_high:.0f} high mi)"
+        else:
+            headline = f"Fastest route is also safest ({lead_dur_str})"
         subheadline = (
             f"{lead['code']} has ~{lead_summary['severe_miles']:.0f} est. severe mi and "
             f"~{lead_summary['high_miles']:.0f} est. high mi across {lead['distance_miles']:.0f} total miles."
         )
     else:
         severity_status = "recommended"
+        dispatch_verdict = "Go now" if lead_high == 0 else "Go · Caution"
         avoided_severe = max(0.0, fast_summary["severe_miles"] - lead_summary["severe_miles"])
         avoided_high = max(0.0, fast_summary["high_miles"] - lead_summary["high_miles"])
 
@@ -494,6 +521,7 @@ def rank_routes(routes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dic
         "recommended_code": lead["code"],
         "fastest_code": fastest["code"],
         "severity_status": severity_status,
+        "dispatch_verdict": dispatch_verdict,
         "headline": headline,
         "subheadline": subheadline,
         "delta_minutes": delta_min,

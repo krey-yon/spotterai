@@ -8,6 +8,7 @@ import {
   classifyLocation,
   computeRoutePlayback,
   etLocalInputToUtcIso,
+  formatDispatchBrief,
   formatEtTimeOnly,
   getCheckpointRiskGuidance,
   getDefaultLiveDepartureUtc,
@@ -223,6 +224,9 @@ describe("Route Weather UI components", () => {
     expect(screen.getByRole("button", { name: "Distance" })).toBeInTheDocument();
     expect(screen.getByText("Severe miles")).toBeInTheDocument();
     expect(screen.getByText("High miles")).toBeInTheDocument();
+    expect(screen.getByText("Load rule")).toBeInTheDocument();
+    expect(screen.getAllByText("Clear")).toHaveLength(2);
+    expect(screen.getByText(/Go now · Pick R1/i)).toBeInTheDocument();
 
     // Verify technical jargon removed
     expect(screen.queryByText(/Est\. from 25-mi samples/i)).not.toBeInTheDocument();
@@ -1768,6 +1772,102 @@ describe("Route Weather UI components", () => {
       expect(screen.getByText("Check NWS")).toBeInTheDocument();
       expect(container.querySelectorAll(".checkpoint-reason")).toHaveLength(3);
       expect(screen.queryByText("—")).not.toBeInTheDocument();
+    });
+
+    it("renders Tier 1 dispatch features: verdict, corridor highways, Load rule row, named inspect, and Copy brief", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+      });
+
+      const routesWithHighways: RouteOption[] = [
+        {
+          ...MOCK_ROUTES[0],
+          corridor_highways: "I-78 / I-80 / I-81",
+        },
+        {
+          ...MOCK_ROUTES[1],
+          corridor_highways: "I-95 / I-87 / I-90",
+          summary: {
+            ...MOCK_ROUTES[1].summary,
+            load_override_count: 6,
+          },
+        },
+      ];
+
+      render(
+        <div>
+          <RouteComparisonTable
+            routes={routesWithHighways}
+            selectedRouteId={asRouteId("r1")}
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            intervalMiles={25}
+            loadWeightLbs={42000}
+            recommendation={{
+              recommended_code: "R1",
+              fastest_code: "R3",
+              severity_status: "recommended",
+              dispatch_verdict: "Go · Caution",
+              headline: "20 min longer · avoids 38 severe miles",
+              subheadline: "Tradeoff summary",
+            }}
+            inspectRouteCode="R3"
+            inspectLabel="Jump to R3's worst stretch"
+            recommendedWorstCode="R1"
+            recommendedWorstLabel="Jump to R1's worst stretch"
+            loading={false}
+            onInspectWorst={vi.fn()}
+            onInspectRecommendedWorst={vi.fn()}
+            onSelectRoute={vi.fn()}
+          />
+          <CheckpointDetailPanel
+            route={routesWithHighways[0]}
+            originName="Trenton, NJ"
+            destinationName="Buffalo, NY"
+            intervalMiles={25}
+            selectedCheckpointIndex={null}
+            onSelectCheckpoint={vi.fn()}
+          />
+        </div>,
+      );
+
+      expect(screen.getByText(/Go · Caution · Pick R1/i)).toBeInTheDocument();
+      expect(screen.getByText("I-78 / I-80 / I-81")).toBeInTheDocument();
+      expect(screen.getByText("I-95 / I-87 / I-90")).toBeInTheDocument();
+      expect(screen.getByText(/via I-78 \/ I-80 \/ I-81/i)).toBeInTheDocument();
+      expect(screen.getByText("6 stops")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Inspect worst stretch on R3/i })).toHaveTextContent(
+        "Inspect R3 worst",
+      );
+      expect(screen.getByRole("button", { name: /Inspect worst stretch on R1/i })).toHaveTextContent(
+        "Inspect R1",
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Copy dispatch brief/i }));
+      await waitFor(() => {
+        expect(writeText).toHaveBeenCalledTimes(1);
+      });
+      const copied = writeText.mock.calls[0][0] as string;
+      expect(copied).toContain("GO · CAUTION: Trenton, NJ -> Buffalo, NY (42,000 lb) | R1 via I-78 / I-80 / I-81");
+      expect(copied).toContain("20 min longer · avoids 38 severe miles");
+
+      const holdBrief = formatDispatchBrief({
+        originName: "Denver, CO",
+        destinationName: "Salt Lake City, UT",
+        loadWeightLbs: 42000,
+        recommendation: {
+          recommended_code: null,
+          fastest_code: "R1",
+          severity_status: "danger",
+          dispatch_verdict: "Don't roll yet",
+          headline: "All routes hit severe weather",
+          subheadline: "Delay departure",
+        },
+        routes: routesWithHighways,
+      });
+      expect(holdBrief).toContain("DON'T ROLL YET: Denver, CO -> Salt Lake City, UT (42,000 lb)");
     });
   });
 });

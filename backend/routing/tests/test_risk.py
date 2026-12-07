@@ -333,3 +333,52 @@ class TestVoronoiAndRanking:
             ]
         )
         assert "+36 mi detour" in ranked[1]["role_subtitle"]
+
+    def test_all_severe_routes_never_marked_optimal_and_sets_dispatch_verdict(self) -> None:
+        from routing.domain import extract_corridor_highways
+
+        routes = [
+            {
+                "id": "r-fastest-still-severe",
+                "distance_miles": 250.0,
+                "summary": {
+                    "no_travel_miles": 0.0,
+                    "severe_miles": 45.0,
+                    "high_miles": 20.0,
+                    "unknown_miles": 0.0,
+                    "is_incomplete": False,
+                    "average_risk": 1.6,
+                    "duration_seconds": 14400,
+                    "has_no_travel": False,
+                },
+            },
+            {
+                "id": "r-slower-more-severe",
+                "distance_miles": 280.0,
+                "summary": {
+                    "no_travel_miles": 0.0,
+                    "severe_miles": 90.0,
+                    "high_miles": 10.0,
+                    "unknown_miles": 0.0,
+                    "is_incomplete": False,
+                    "average_risk": 2.0,
+                    "duration_seconds": 16200,
+                    "has_no_travel": False,
+                },
+            },
+        ]
+        ranked, rec = rank_routes(routes)
+        assert rec["severity_status"] == "danger"
+        assert rec["dispatch_verdict"] == "Hold / Delay"
+        assert "consider delaying" in rec["headline"].lower()
+        assert "Lowest exposure" in ranked[0]["role_subtitle"]
+
+        hwys = extract_corridor_highways(
+            [
+                (28.0, "I-78 / MP 28"),
+                (58.0, "I-80 / Stroudsburg"),
+                (116.0, "I-81 / MP 194"),
+                (240.0, "I-86 / Hornell"),
+            ]
+        )
+        assert hwys == "I-78 / I-80 / I-81"

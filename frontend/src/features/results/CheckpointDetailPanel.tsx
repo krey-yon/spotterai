@@ -359,7 +359,8 @@ export function CheckpointDetailPanel({
           </button>
         </div>
       <p className="checkpoint-summary mt-0.5 text-[11px] leading-tight text-slate-600 tabular-nums">
-        {originName} → {destinationName} ·{" "}
+        {originName} → {destinationName}
+        {route.corridor_highways ? ` · via ${route.corridor_highways}` : ""} ·{" "}
         {route.checkpoints.length} checkpoints ·{" "}
         ~{Math.round(route.summary.severe_miles)} est. severe mi ·{" "}
         {(route.summary.unknown_miles ?? 0) > 0 && (

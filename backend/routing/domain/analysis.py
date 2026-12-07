@@ -11,7 +11,12 @@ from routing.services.weather import (
     match_weather_at_eta,
 )
 
-from .geometry import build_corridor_grid, build_route_segments, sample_route_checkpoints
+from .geometry import (
+    build_corridor_grid,
+    build_route_segments,
+    extract_corridor_highways,
+    sample_route_checkpoints,
+)
 from .risk import (
     evaluate_checkpoint_risk,
     rank_routes,
@@ -103,6 +108,7 @@ def analyze_live_routes(
 
         summary = summarize_route_risk(cps, r["distance_miles"], r["duration_seconds"])
         segments_geojson = build_route_segments(r["coords"], cps)
+        corridor_highways = extract_corridor_highways(r.get("step_markers"), cps)
         route_entry: dict[str, Any] = {
             "id": r["id"],
             "distance_miles": r["distance_miles"],
@@ -112,6 +118,8 @@ def analyze_live_routes(
             "checkpoints": cps,
             "summary": summary,
         }
+        if corridor_highways:
+            route_entry["corridor_highways"] = corridor_highways
         if r.get("truck_warning"):
             route_entry["truck_warning"] = r["truck_warning"]
         analyzed_routes.append(route_entry)

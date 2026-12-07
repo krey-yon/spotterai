@@ -716,7 +716,7 @@ def test_unroutable_pairs_return_422_and_garbage_geocode_rejected(client: APICli
     assert live_ocean.status_code == 422
     assert live_ocean.json()["error"]["code"] == "NO_ROUTE"
 
-    for garbage in ("<script>alert(1)</script>", "'; DROP TABLE", "12345"):
+    for garbage in ("<script>alert(1)</script>", "'; DROP TABLE", "0000"):
         bad_geo = client.post(
             "/api/route-analyses/",
             {
@@ -761,3 +761,27 @@ def test_demo_severe_miles_stable_across_intervals_and_consistent_pagination(
         p2 = client.get("/api/locations/", {"q": "Dallas", "page": "2", "page_size": "6"}).json()
     assert p1["pagination"]["total_items"] == 13
     assert p2["pagination"]["total_items"] == 13
+
+
+def test_freight_location_search_erie_la_zips_and_canada_hubs(client: APIClient) -> None:
+    with respx.mock:
+        respx.get("https://photon.komoot.io/api/").mock(side_effect=httpx.ConnectError("offline"))
+        respx.get("https://nominatim.openstreetmap.org/search").mock(
+            side_effect=httpx.ConnectError("offline")
+        )
+
+        erie_resp = client.get("/api/locations/", {"q": "Erie"})
+        assert erie_resp.status_code == 200
+        assert erie_resp.json()["results"][0]["label"] == "Erie, PA"
+
+        la_resp = client.get("/api/locations/", {"q": "LA"})
+        assert la_resp.status_code == 200
+        assert la_resp.json()["results"][0]["label"] == "Los Angeles, CA"
+
+        zip_resp = client.get("/api/locations/", {"q": "14202"})
+        assert zip_resp.status_code == 200
+        assert zip_resp.json()["results"][0]["label"] == "Buffalo, NY"
+
+        ca_postal = client.get("/api/locations/", {"q": "M5V 3A8"})
+        assert ca_postal.status_code == 200
+        assert ca_postal.json()["results"][0]["label"] == "Toronto, ON"

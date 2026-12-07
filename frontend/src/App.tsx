@@ -289,12 +289,41 @@ export function App() {
         }
       : null;
 
+  const recommendedWorstRoute =
+    data?.routes.find(
+      (r) =>
+        r.is_recommended &&
+        r.summary.worst_stretch &&
+        r.id !== inspectTargetRoute?.id,
+    ) ?? null;
+
+  const recommendedWorstTarget =
+    recommendedWorstRoute && recommendedWorstRoute.summary.worst_stretch
+      ? {
+          routeCode: recommendedWorstRoute.code,
+          label:
+            recommendedWorstRoute.summary.worst_stretch.peak_label ??
+            recommendedWorstRoute.summary.worst_stretch.start_label,
+        }
+      : null;
+
   const handleInspectWorst = () => {
     if (!inspectTargetRoute?.summary.worst_stretch) return;
     const targetCp = inspectTargetRoute.checkpoints.find(
       (c) => c.index === inspectTargetRoute.summary.worst_stretch?.checkpoint_index,
     );
     setSelectedRouteId(inspectTargetRoute.id);
+    if (targetCp) {
+      openCheckpoint(targetCp);
+    }
+  };
+
+  const handleInspectRecommendedWorst = () => {
+    if (!recommendedWorstRoute?.summary.worst_stretch) return;
+    const targetCp = recommendedWorstRoute.checkpoints.find(
+      (c) => c.index === recommendedWorstRoute.summary.worst_stretch?.checkpoint_index,
+    );
+    setSelectedRouteId(recommendedWorstRoute.id);
     if (targetCp) {
       openCheckpoint(targetCp);
     }
@@ -405,6 +434,7 @@ export function App() {
               destinationName={displayDest}
               departureUtc={data?.departure_utc ?? departureUtc}
               intervalMiles={data?.interval_miles ?? intervalMiles}
+              loadWeightLbs={data?.load_weight_lbs ?? loadWeightLbs}
               routingDisclaimer={data?.routing_disclaimer}
               recommendation={data?.recommendation}
               routesRequested={data?.routes_requested}
@@ -413,12 +443,22 @@ export function App() {
               hasFormErrors={hasFormErrors}
               errorMessage={error?.message ?? null}
               loading={isInitialLoading || loading}
+              inspectRouteCode={inspectTarget?.routeCode ?? null}
               inspectLabel={
                 inspectTarget
                   ? `Jump to ${inspectTarget.routeCode}'s worst stretch (${inspectTarget.label})`
                   : null
               }
+              recommendedWorstCode={recommendedWorstTarget?.routeCode ?? null}
+              recommendedWorstLabel={
+                recommendedWorstTarget
+                  ? `Jump to ${recommendedWorstTarget.routeCode}'s worst stretch (${recommendedWorstTarget.label})`
+                  : null
+              }
               onInspectWorst={inspectTarget ? handleInspectWorst : undefined}
+              onInspectRecommendedWorst={
+                recommendedWorstTarget ? handleInspectRecommendedWorst : undefined
+              }
               onCancel={cancelAnalysis}
               onSelectRoute={(routeId) => {
                 setSelectedRouteId(routeId);

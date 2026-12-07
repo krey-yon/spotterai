@@ -42,7 +42,7 @@ export function RouteComparisonSkeleton() {
               </tr>
             </thead>
             <tbody>
-              {[0, 1, 2, 3, 4].map((rowIdx) => (
+              {[0, 1, 2, 3, 4, 5].map((rowIdx) => (
                 <tr key={rowIdx}>
                   <th scope="row" className="comparison-metric-cell bg-[#F5F9FD]">
                     <div className="flex items-center gap-2">

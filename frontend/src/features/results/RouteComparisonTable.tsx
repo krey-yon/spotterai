@@ -4,17 +4,22 @@ import {
   ArrowDown,
   ArrowUp,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
   CloudLightning,
+  Copy,
   HelpCircle,
   Loader2,
   ShieldCheck,
   Truck,
+  Wind,
 } from "lucide-react";
 import {
+  formatDispatchBrief,
   formatDuration,
   formatEtCheckpointTime,
+  formatNumberWithCommas,
   type CheckpointInterval,
   type RecommendationBannerData,
   type RouteId,
@@ -175,6 +180,7 @@ interface RouteComparisonTableProps {
   destinationName: string;
   departureUtc?: string;
   intervalMiles?: CheckpointInterval;
+  loadWeightLbs?: number;
   routingDisclaimer?: string;
   recommendation?: RecommendationBannerData | null;
   routesRequested?: number;
@@ -183,8 +189,12 @@ interface RouteComparisonTableProps {
   hasFormErrors?: boolean;
   errorMessage?: string | null;
   loading: boolean;
+  inspectRouteCode?: string | null;
   inspectLabel?: string | null;
+  recommendedWorstCode?: string | null;
+  recommendedWorstLabel?: string | null;
   onInspectWorst?: () => void;
+  onInspectRecommendedWorst?: () => void;
   onCancel?: () => void;
   onSelectRoute: (routeId: RouteId) => void;
 }
@@ -196,6 +206,7 @@ export function RouteComparisonTable({
   destinationName,
   departureUtc,
   intervalMiles,
+  loadWeightLbs,
   recommendation,
   routesRequested,
   routesReturned,
@@ -203,19 +214,33 @@ export function RouteComparisonTable({
   hasFormErrors = false,
   errorMessage = null,
   loading,
+  inspectRouteCode,
   inspectLabel,
+  recommendedWorstCode,
+  recommendedWorstLabel,
   onInspectWorst,
+  onInspectRecommendedWorst,
   onCancel,
   onSelectRoute,
 }: RouteComparisonTableProps) {
   const [sortCol, setSortCol] = useState<SortColumn>("recommended");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
   const [revealing, setRevealing] = useState(false);
+  const [copiedBrief, setCopiedBrief] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const prevLoadingRef = useRef(loading);
   const prevDataKeyRef = useRef<string>("");
   const dataKey = `${originName}|${destinationName}|${intervalMiles ?? ""}|${routes
     .map((r) => `${r.id}:${r.checkpoints.length}`)
     .join(",")}`;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const finishedLoading = prevLoadingRef.current && !loading && routes.length > 0;
@@ -430,7 +455,67 @@ export function RouteComparisonTable({
         toneClass: item.highMi > 0 ? "font-bold text-[#7E22CE]" : undefined,
       }),
     },
+    {
+      key: "load-rule",
+      label: "Load rule",
+      sortKey: "severe",
+      icon: <Wind className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />,
+      renderValue: (item) => {
+        const weightText =
+          loadWeightLbs !== undefined && Number.isFinite(loadWeightLbs)
+            ? `${formatNumberWithCommas(loadWeightLbs)} lb`
+            : "heavy load";
+        return item.loadRuleCount > 0
+          ? {
+              text: `${item.loadRuleCount} ${item.loadRuleCount === 1 ? "stop" : "stops"}`,
+              title: `${weightText} wind escalation triggered at ${item.loadRuleCount} checkpoint${
+                item.loadRuleCount === 1 ? "" : "s"
+              }`,
+              toneClass: "font-bold text-amber-700",
+            }
+          : {
+              text: "Clear",
+              title: "No heavy-load wind escalation triggered",
+              toneClass: "font-normal text-slate-500",
+            };
+      },
+    },
   ];
+
+  const handleCopyBrief = async () => {
+    const text = formatDispatchBrief({
+      originName,
+      destinationName,
+      loadWeightLbs,
+      recommendation,
+      routes,
+      shareUrl: typeof window !== "undefined" ? window.location.href : undefined,
+    });
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedBrief(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedBrief(false), 2000);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts
+    }
+  };
+
+  const verdictLabel =
+    recommendation?.dispatch_verdict ??
+    (isDanger
+      ? recommendation?.recommended_code
+        ? "Hold / Delay"
+        : "Don't roll yet"
+      : isUnknown
+        ? "Verify forecast"
+        : "Go now");
+
+  const railActionText = recommendation?.recommended_code
+    ? `${verdictLabel} · Pick ${recommendation.recommended_code}`
+    : verdictLabel;
 
   return (
     <section
@@ -463,60 +548,106 @@ export function RouteComparisonTable({
             <div className={`text-[10px] font-bold uppercase tracking-[0.04em] leading-tight ${kickerClasses}`}>
               {bannerKicker}
             </div>
-            <div className="truncate text-[12px] font-bold leading-tight text-slate-900">
-              {recommendation?.recommended_code
-                ? `Pick ${recommendation.recommended_code}`
-                : `${routes.length} routes`}
+            <div
+              title={railActionText}
+              className="truncate text-[11.5px] font-bold leading-tight text-slate-900"
+            >
+              {routes.length > 0 ? railActionText : "No routes"}
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-bold leading-snug tracking-[-0.01em] text-slate-900">
+        <div className="flex flex-col justify-center gap-1 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 flex-1 text-[13px] font-bold leading-snug tracking-[-0.01em] text-slate-900">
               <TextSwap text={recommendation?.headline ?? `${routes.length} routes`} />
             </p>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {routesRequested &&
+                routesReturned !== undefined &&
+                routesReturned < routesRequested && (
+                  <span className="rounded-md bg-slate-50 px-2 py-0.5 text-[10.5px] font-medium text-slate-700 ring-1 ring-slate-200/80">
+                    Only {routesReturned} routes found
+                  </span>
+                )}
+              {sortCol !== "recommended" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortCol("recommended");
+                    setSortDir("asc");
+                  }}
+                  className="rounded-lg border border-blue-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#1D5FD1] transition-colors hover:bg-blue-50 focus:outline-none"
+                >
+                  Reset
+                </button>
+              )}
+              {routes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopyBrief();
+                  }}
+                  aria-label="Copy dispatch brief"
+                  title="Copy driver/dispatch text brief & share link"
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300/90 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 focus:outline-none"
+                >
+                  {copiedBrief ? (
+                    <>
+                      <Check className="h-3 w-3 shrink-0 text-emerald-600" aria-hidden="true" />
+                      <span className="text-emerald-700">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3 shrink-0 text-slate-500" aria-hidden="true" />
+                      <span>Copy brief</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p
               title={plainContext}
-              className="mt-0.5 truncate text-[11px] leading-tight text-slate-500 tabular-nums"
+              className="min-w-0 flex-1 truncate text-[11px] leading-tight text-slate-500 tabular-nums"
             >
               {plainContext}
             </p>
-          </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-            {routesRequested &&
-              routesReturned !== undefined &&
-              routesReturned < routesRequested && (
-                <span className="rounded-md bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200/80">
-                  Only {routesReturned} routes found
-                </span>
-              )}
+            {routes.length > 0 && (onInspectWorst || (onInspectRecommendedWorst && recommendedWorstCode)) && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {onInspectRecommendedWorst && recommendedWorstCode && (
+                  <button
+                    type="button"
+                    onClick={onInspectRecommendedWorst}
+                    aria-label={`Inspect worst stretch on ${recommendedWorstCode}`}
+                    title={recommendedWorstLabel ?? `Inspect worst stretch on ${recommendedWorstCode}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50/70 px-2 py-0.5 text-[11px] font-semibold text-[#1D5FD1] transition-colors hover:bg-blue-100/70 focus:outline-none"
+                  >
+                    <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Inspect {recommendedWorstCode}</span>
+                  </button>
+                )}
 
-            {sortCol !== "recommended" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSortCol("recommended");
-                  setSortDir("asc");
-                }}
-                className="rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#1D5FD1] transition-colors hover:bg-blue-50 focus:outline-none"
-              >
-                Reset
-              </button>
-            )}
-
-            {onInspectWorst && (
-              <button
-                type="button"
-                onClick={onInspectWorst}
-                aria-label="Inspect worst stretch"
-                title={inspectLabel ?? "Inspect worst stretch"}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 focus:outline-none"
-              >
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-                <span>Inspect worst</span>
-              </button>
+                {onInspectWorst && (
+                  <button
+                    type="button"
+                    onClick={onInspectWorst}
+                    aria-label={
+                      inspectRouteCode
+                        ? `Inspect worst stretch on ${inspectRouteCode}`
+                        : "Inspect worst stretch"
+                    }
+                    title={inspectLabel ?? "Inspect worst stretch"}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300/90 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 focus:outline-none"
+                  >
+                    <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600" aria-hidden="true" />
+                    <span>{inspectRouteCode ? `Inspect ${inspectRouteCode} worst` : "Inspect worst"}</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -643,6 +774,14 @@ export function RouteComparisonTable({
                                 </span>
                               )}
                             </div>
+                            {route.corridor_highways && (
+                              <span
+                                title={route.corridor_highways}
+                                className="max-w-[138px] truncate text-[10px] font-medium leading-tight text-slate-500"
+                              >
+                                {route.corridor_highways}
+                              </span>
+                            )}
                             {(route.truck_warning ||
                               item.extraDetour >= 5 ||
                               route.summary.has_no_travel ||
