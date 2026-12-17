@@ -37,7 +37,6 @@ MIDDLEWARE = [
     "routing.api.middleware.SecurityHeadersMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.middleware.common.CommonMiddleware",
-    "routing.api.middleware.VisitNotificationMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
